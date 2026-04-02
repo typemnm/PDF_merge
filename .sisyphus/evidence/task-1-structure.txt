@@ -1,0 +1,36 @@
+core/:
+total 20
+drwxr-xr-x 3 typemnm typemnm 4096 Apr  2 11:50 .
+drwxr-xr-x 8 typemnm typemnm 4096 Apr  2 11:50 ..
+-rw-r--r-- 1 typemnm typemnm   34 Apr  2 11:49 __init__.py
+-rw-r--r-- 1 typemnm typemnm 3511 Apr  2 11:50 parser.py
+drwxr-xr-x 2 typemnm typemnm 4096 Apr  2 11:50 __pycache__
+
+gui/:
+total 12
+drwxr-xr-x 2 typemnm typemnm 4096 Apr  2 11:49 .
+drwxr-xr-x 8 typemnm typemnm 4096 Apr  2 11:50 ..
+-rw-r--r-- 1 typemnm typemnm   39 Apr  2 11:49 __init__.py
+
+.sisyphus/evidence/:
+total 24
+drwxr-xr-x 2 typemnm typemnm 4096 Apr  2 11:50 .
+drwxr-xr-x 5 typemnm typemnm 4096 Apr  2 11:49 ..
+-rw-r--r-- 1 typemnm typemnm    0 Apr  2 11:50 task-1-structure.txt
+-rw-r--r-- 1 typemnm typemnm   42 Apr  2 11:50 task-2-error.txt
+-rw-r--r-- 1 typemnm typemnm   36 Apr  2 11:50 task-2-multi.txt
+-rw-r--r-- 1 typemnm typemnm   28 Apr  2 11:50 task-2-single.txt
+-rw-r--r-- 1 typemnm typemnm  376 Apr  2 11:50 task-3-constants.txt
+
+tests/fixtures/:
+total 8
+drwxr-xr-x 2 typemnm typemnm 4096 Apr  2 11:49 .
+drwxr-xr-x 3 typemnm typemnm 4096 Apr  2 11:49 ..
+
+utils/:
+total 20
+drwxr-xr-x 3 typemnm typemnm 4096 Apr  2 11:49 .
+drwxr-xr-x 8 typemnm typemnm 4096 Apr  2 11:50 ..
+-rw-r--r-- 1 typemnm typemnm  501 Apr  2 11:49 constants.py
+-rw-r--r-- 1 typemnm typemnm   38 Apr  2 11:49 __init__.py
+drwxr-xr-x 2 typemnm typemnm 4096 Apr  2 11:49 __pycache__
