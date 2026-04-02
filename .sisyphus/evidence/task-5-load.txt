@@ -1,0 +1,35 @@
+=== QA SCENARIO: Load Preset ===
+
+Loading preset from: /tmp/preset_test/my_preset.json
+
+✓ Preset loaded successfully
+
+=== Loaded Data ===
+
+Version: 1.0
+Syntax: doc.pdf:1-5,7 + sample.pdf:2-3
+Files count: 2
+
+File 1:
+  Path: /tmp/preset_test/pdfs/doc.pdf
+  Pages: 1-5,7
+  Absolute: True ✓
+  Exists: True ✓
+File 2:
+  Path: /tmp/preset_test/pdfs/sample.pdf
+  Pages: 2-3
+  Absolute: True ✓
+  Exists: True ✓
+
+=== Verification ===
+
+✓ All paths converted to absolute - PASSED
+✓ Syntax retrieval - PASSED
+
+=== Test Error Handling ===
+
+✓ FileNotFoundError raised correctly: Preset file not found: /nonexistent/preset.json
+✓ JSON error raised correctly: JSONDecodeError
+✓ ValueError raised correctly: Invalid preset: missing 'files' field
+
+✓ All QA scenarios completed successfully

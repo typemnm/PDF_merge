@@ -1,0 +1,18 @@
+QA Scenario 3: Korean filename test
+==================================================
+Test 1: Create PDF with Korean filename
+  Filename: tests/fixtures/샘플파일.pdf
+  ✓ File created successfully
+
+Test 2: Read PDF with Korean filename
+  Expected page count: 2
+  Actual page count: 2
+  ✓ Korean filename read successfully
+
+Test 3: Merge to Korean filename
+  Output filename: tests/fixtures/병합결과.pdf
+  Expected page count: 2
+  Actual page count: 2
+  ✓ Merge to Korean filename successful
+
+✓ All Korean filename tests PASSED

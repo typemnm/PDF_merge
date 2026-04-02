@@ -1,0 +1,4 @@
+Page count test: PASS
+Expected: 3 pages
+Actual: 3 pages
+✓ Page count is correct

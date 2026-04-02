@@ -1,0 +1,43 @@
+=== QA SCENARIO: Save Preset ===
+
+Test directory: /tmp/preset_test
+Input files (absolute):
+  - /tmp/preset_test/pdfs/doc.pdf
+  - /tmp/preset_test/pdfs/sample.pdf
+Syntax: doc.pdf:1-5,7 + sample.pdf:2-3
+Preset path: /tmp/preset_test/my_preset.json
+
+✓ Preset saved successfully
+
+=== Saved JSON Content ===
+
+{
+  "version": "1.0",
+  "files": [
+    {
+      "path": "pdfs/doc.pdf",
+      "pages": "1-5,7"
+    },
+    {
+      "path": "pdfs/sample.pdf",
+      "pages": "2-3"
+    }
+  ],
+  "syntax": "doc.pdf:1-5,7 + sample.pdf:2-3"
+}
+
+=== Verification ===
+
+Version: 1.0
+Syntax: doc.pdf:1-5,7 + sample.pdf:2-3
+Files count: 2
+
+File 1: pdfs/doc.pdf
+  Pages: 1-5,7
+  Relative path: True ✓
+File 2: pdfs/sample.pdf
+  Pages: 2-3
+  Relative path: True ✓
+
+✓ All paths are relative - PASSED
+✓ QA scenario completed
