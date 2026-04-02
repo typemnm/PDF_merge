@@ -1,0 +1,4 @@
+=== Task 8: Add File Test ===
+Returned paths: ['/home/typemnm/project/PDF_merge/tests/fixtures/test1.pdf', '/home/typemnm/project/PDF_merge/tests/fixtures/test2.pdf']
+Tree Item 'item1': values=('test1.pdf', '1', '1 KB')
+Tree Item 'item2': values=('test2.pdf', '1', '1 KB')

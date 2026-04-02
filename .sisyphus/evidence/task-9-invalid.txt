@@ -1,0 +1,5 @@
+Input: doc.pdf:abc
+Is valid: False
+Label text: ✗ Invalid page numbers in range 'abc'
+Label color: red
+Entry state: ('invalid',)

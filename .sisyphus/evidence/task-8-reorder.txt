@@ -1,0 +1,4 @@
+=== Task 8: Reorder Test ===
+Initial order: ['/path/to/test1.pdf', '/path/to/test2.pdf', '/path/to/test3.pdf']
+After move_up ('item2'): ['/path/to/test2.pdf', '/path/to/test1.pdf', '/path/to/test3.pdf']
+After move_down ('item2'): ['/path/to/test1.pdf', '/path/to/test2.pdf', '/path/to/test3.pdf']

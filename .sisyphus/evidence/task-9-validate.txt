@@ -1,0 +1,5 @@
+Input: doc.pdf:1-5,7
+Is valid: True
+Label text: ✓ Valid syntax
+Label color: green
+Entry state: ()
