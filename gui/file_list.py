@@ -10,14 +10,16 @@ class FileListWidget(ttk.Frame):
     Widget for displaying and managing a list of PDF files.
     Supports displaying file info, reordering, and removal.
     """
-    def __init__(self, parent, **kwargs):
+    def __init__(self, parent, on_add_checked=None, **kwargs):
         super().__init__(parent, **kwargs)
-        
+
         self.columnconfigure(0, weight=1)
         self.rowconfigure(1, weight=1)
-        
+
         self._paths = {}
-        
+        self._checked = {}
+        self._on_add_checked = on_add_checked
+
         self._create_widgets()
         self._setup_bindings()
         
@@ -33,13 +35,18 @@ class FileListWidget(ttk.Frame):
         
         self.btn_remove = ttk.Button(self.toolbar, text="✖ 삭제", command=self.remove_selected, width=8)
         self.btn_remove.pack(side="left", padx=2)
-        
-        columns = ("filename", "pages", "size")
+
+        self.btn_add_checked = ttk.Button(self.toolbar, text="✚ 추가", command=self._on_btn_add_checked, width=8)
+        self.btn_add_checked.pack(side="left", padx=2)
+
+        columns = ("check", "filename", "pages", "size")
         self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="extended")
+        self.tree.heading("check", text="")
         self.tree.heading("filename", text="파일명")
         self.tree.heading("pages", text="페이지 수")
         self.tree.heading("size", text="크기")
-        
+
+        self.tree.column("check", width=25, anchor="center", stretch=False)
         self.tree.column("filename", width=150, anchor="w")
         self.tree.column("pages", width=70, anchor="center")
         self.tree.column("size", width=70, anchor="e")
@@ -58,17 +65,18 @@ class FileListWidget(ttk.Frame):
         if self.tk.call('tk', 'windowingsystem') == 'aqua':
             self.tree.bind("<Button-2>", self._show_context_menu)
             self.tree.bind("<Control-Button-1>", self._show_context_menu)
-            
+
         self.tree.bind("<ButtonPress-1>", self._on_drag_start)
-        self.tree.bind("<ButtonRelease-1>", self._on_drag_release)
+        self.tree.bind("<ButtonRelease-1>", self._on_click_or_drag_release)
         self._drag_item = None
 
     def add_file(self, path: str) -> None:
         path_obj = Path(path)
         filename = path_obj.name
-        
-        item_id = self.tree.insert("", "end", values=(filename, "Loading...", "Loading..."))
+
+        item_id = self.tree.insert("", "end", values=("☐", filename, "Loading...", "Loading..."))
         self._paths[item_id] = str(path_obj.absolute())
+        self._checked[item_id] = False
         
         thread = threading.Thread(target=self._fetch_file_info, args=(item_id, path), daemon=True)
         thread.start()
@@ -87,8 +95,11 @@ class FileListWidget(ttk.Frame):
                 size_str = "N/A"
                 
             try:
-                pages = PDFHandler.get_page_count(path)
-                pages_str = str(pages)
+                if PDFHandler.is_image(path):
+                    pages_str = "1 (이미지)"
+                else:
+                    pages = PDFHandler.get_page_count(path)
+                    pages_str = str(pages)
             except PDFError:
                 pages_str = "Error"
                 
@@ -100,13 +111,21 @@ class FileListWidget(ttk.Frame):
     def _update_item(self, item_id: str, pages_str: str, size_str: str):
         if self.tree.exists(item_id):
             current_values = self.tree.item(item_id, "values")
-            self.tree.item(item_id, values=(current_values[0], pages_str, size_str))
+            self.tree.item(item_id, values=(current_values[0], current_values[1], pages_str, size_str))
+
+    def clear(self) -> None:
+        """Remove all files from the list."""
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        self._paths.clear()
+        self._checked.clear()
 
     def remove_selected(self) -> None:
         selected = self.tree.selection()
         for item in selected:
             if item in self._paths:
                 del self._paths[item]
+            self._checked.pop(item, None)
             self.tree.delete(item)
 
     def get_files(self) -> list[str]:
@@ -139,15 +158,40 @@ class FileListWidget(ttk.Frame):
         if item:
             self._drag_item = item
 
-    def _on_drag_release(self, event):
+    def _on_click_or_drag_release(self, event):
+        col = self.tree.identify_column(event.x)
+        item = self.tree.identify_row(event.y)
+
+        if col == "#1" and item:
+            self._toggle_check(item)
+            return
+
         if not self._drag_item:
             return
-            
+
         target = self.tree.identify_row(event.y)
-        
         if target and target != self._drag_item:
             target_idx = self.tree.index(target)
             self.tree.move(self._drag_item, "", target_idx)
             self.tree.selection_set(self._drag_item)
-            
+
         self._drag_item = None
+
+    def _toggle_check(self, item_id: str) -> None:
+        self._checked[item_id] = not self._checked.get(item_id, False)
+        current_values = self.tree.item(item_id, "values")
+        check_char = "☑" if self._checked[item_id] else "☐"
+        self.tree.item(item_id, values=(check_char,) + tuple(current_values[1:]))
+
+    def get_checked_files(self) -> list[tuple[str, str]]:
+        """Return (filename, pages_str) for each checked item in display order."""
+        result = []
+        for item in self.tree.get_children():
+            if self._checked.get(item, False):
+                values = self.tree.item(item, "values")
+                result.append((values[1], values[2]))
+        return result
+
+    def _on_btn_add_checked(self) -> None:
+        if self._on_add_checked:
+            self._on_add_checked()

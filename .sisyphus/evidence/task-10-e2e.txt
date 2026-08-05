@@ -1,0 +1,28 @@
+Task 10: 전체 통합 병합 플로우 검증
+=====================================
+
+[Import 검증]
+$ python -c "from gui.app import MainApp; ..."
+All imports OK
+
+[병합 플로우 E2E 검증]
+$ python -c "from core.pdf_handler import PDFHandler; from core.parser import parse_page_range; ..."
+Page count: 3
+Parsed: [('sample.pdf', [1, 2])]
+Sources: [('sample.pdf', [1, 2])]
+Output pages: 2
+PASS: merge flow works correctly
+
+[구현 내용]
+- gui/app.py 전면 재작성 (shell → 완전한 앱)
+- FileListWidget, PreviewPanel, SyntaxInput 통합
+- 파일 선택 → 미리보기 자동 표시
+- 파일 선택 → 문법 자동 완성 (filename:1-N)
+- 병합 버튼 → 백그라운드 스레드에서 merge_pdfs 호출
+- 저장 대화상자 → 결과 PDF 저장
+- 프리셋 저장/로드 연결
+- 진행률 표시 (indeterminate 모드)
+- 키보드 단축키: Ctrl+O (파일추가), Ctrl+S (병합)
+- gui/file_list.py에 clear() 메서드 추가
+
+VERDICT: PASS

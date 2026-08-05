@@ -1,0 +1,47 @@
+{
+  "active_plan": "/home/typemnm/project/PDF_merge/.sisyphus/plans/pdf-merge-app.md",
+  "started_at": "2026-04-02T02:48:04.446Z",
+  "session_ids": [
+    "ses_2b42867a2ffeOEhPuXg5vRl5ga",
+    "ses_2b3e71ed3ffeIptUW689KWYDH3",
+    "ses_2b3e78fbaffeie8yogIW82nrtm",
+    "ses_2b3e746b5ffe7YcJbcUoRtVRTO",
+    "ses_2b3e31c4dffeub3cy07SvRSiFf",
+    "ses_2b3e2b00cffef4csbnD7r2XIy8",
+    "ses_2b3e35af8ffeOF3r1e9mEVWUF0",
+    "ses_2b3e25276ffeipb4UNC9luoPWe",
+    "ses_2b3c30891ffee2oNkVzapfFero",
+    "ses_2b3c35a98ffeop3LxM3r8w2bDw"
+  ],
+  "plan_name": "pdf-merge-app",
+  "agent": "atlas",
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "프로젝트 구조 + 의존성 설정",
+      "session_id": "ses_2b3e78fbaffeie8yogIW82nrtm",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-02T02:50:48.688Z"
+    },
+    "todo:4": {
+      "task_key": "todo:4",
+      "task_label": "4",
+      "task_title": "PDF 핸들러 (읽기/병합)",
+      "session_id": "ses_2b3e35af8ffeOF3r1e9mEVWUF0",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "updated_at": "2026-04-02T02:56:46.555Z"
+    },
+    "todo:8": {
+      "task_key": "todo:8",
+      "task_label": "8",
+      "task_title": "파일 리스트 위젯 (드래그앤드롭)",
+      "session_id": "ses_2b3c35a98ffeop3LxM3r8w2bDw",
+      "agent": "Sisyphus-Junior",
+      "category": "visual-engineering",
+      "updated_at": "2026-04-02T03:32:00.944Z"
+    }
+  }
+}

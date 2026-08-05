@@ -1,0 +1,20 @@
+Task 12: PyInstaller 빌드 검증 (최종)
+=========================================
+
+[수정 이력]
+- 1차 빌드: hiddenimports만 사용 → ModuleNotFoundError: No module named 'pypdf' (Windows에서 실패)
+- 2차 빌드: collect_all() 사용 → 성공
+
+[수정 내용]
+collect_all('pypdf'), collect_all('pypdfium2'), collect_all('PIL')으로
+패키지 전체(datas + binaries + submodules) 수집
+
+[최종 빌드 결과]
+Building EXE from EXE-00.toc completed successfully.
+Build complete! The results are available in: dist/
+
+[파일 정보]
+dist/pdf_merge (Linux ELF 64-bit, ~31MB)
+Windows 배포: Windows 환경에서 동일한 build.spec으로 pyinstaller 실행
+
+VERDICT: PASS

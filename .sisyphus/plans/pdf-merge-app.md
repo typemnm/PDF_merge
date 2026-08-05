@@ -744,7 +744,7 @@ Max Concurrent: 4 (Wave 2)
   - Message: `feat(gui): implement syntax input widget`
   - Files: `gui/syntax_input.py`
 
-- [ ] 10. 전체 통합 + 병합 플로우
+- [x] 10. 전체 통합 + 병합 플로우
 
   **What to do**:
   - `gui/app.py` 업데이트
@@ -804,7 +804,7 @@ Max Concurrent: 4 (Wave 2)
   - Message: `feat: integrate all components and merge flow`
   - Files: `gui/app.py`
 
-- [ ] 11. 오류 처리 + UX 다듬기
+- [x] 11. 오류 처리 + UX 다듬기
 
   **What to do**:
   - 에러 핸들링:
@@ -861,7 +861,7 @@ Max Concurrent: 4 (Wave 2)
   - Message: `fix: add error handling and UX improvements`
   - Files: `gui/app.py, gui/file_list.py, gui/preview.py`
 
-- [ ] 12. PyInstaller 빌드 + 검증
+- [x] 12. PyInstaller 빌드 + 검증
 
   **What to do**:
   - `build.spec` 생성 (PyInstaller 설정)

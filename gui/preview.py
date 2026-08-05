@@ -64,13 +64,33 @@ class PreviewPanel(ttk.Frame):
     def load_pdf(self, path: str) -> None:
         """
         Load a PDF file for preview.
-        
+
         Args:
             path: Path to the PDF file to load
         """
         self._current_pdf_path = path
         # Automatically show first page
         self.show_page(0)
+
+    def load_image(self, path: str) -> None:
+        """Display an image file as a thumbnail preview."""
+        self._current_pdf_path = None
+        self._thumbnail_label.config(image='', text="로딩 중...")
+
+        def _render():
+            try:
+                with Image.open(path) as img:
+                    img_copy = img.copy()
+                img_copy.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
+                self.after(0, lambda: self._show_pil_image(img_copy))
+            except Exception as e:
+                try:
+                    self.after(0, lambda: self._show_error(f"이미지 로드 오류: {e}"))
+                except Exception:
+                    pass
+
+        import threading
+        threading.Thread(target=_render, daemon=True).start()
     
     def show_page(self, page_num: int) -> None:
         """
@@ -139,6 +159,12 @@ class PreviewPanel(ttk.Frame):
             except:
                 pass
     
+    def _show_pil_image(self, pil_image: Image.Image) -> None:
+        """Display a PIL Image in the thumbnail label (main thread)."""
+        photo = ImageTk.PhotoImage(pil_image)
+        self._thumbnail_label.config(image=photo, text='')
+        self._thumbnail_label.image = photo
+
     def _update_thumbnail_ui(
         self,
         pil_image: Image.Image,
