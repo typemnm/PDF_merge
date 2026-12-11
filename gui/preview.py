@@ -144,10 +144,10 @@ class PreviewPanel(QWidget):
         header.addWidget(self.btn_next)
 
         self.canvas = _PageCanvas()
-        well = QFrame()
+        self._well = well = QFrame()
         well.setObjectName("previewWell")
         well_layout = QVBoxLayout(well)
-        well_layout.setContentsMargins(1, 1, 1, 1)
+        well_layout.setContentsMargins(2, 2, 2, 2)
         well_layout.addWidget(self.canvas)
 
         layout = QVBoxLayout(self)
@@ -196,6 +196,14 @@ class PreviewPanel(QWidget):
 
     def has_image(self) -> bool:
         return self.canvas.has_image()
+
+    def set_drop_target(self, active: bool) -> None:
+        """Highlight the panel while files are being dragged over the window."""
+        if bool(self._well.property("dropTarget")) == active:
+            return
+        self._well.setProperty("dropTarget", active)
+        self._well.style().unpolish(self._well)
+        self._well.style().polish(self._well)
 
     # ── Internals ───────────────────────────────────────────────────
 

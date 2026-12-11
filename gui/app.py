@@ -293,12 +293,17 @@ class MainApp(QMainWindow):
     def dragEnterEvent(self, event):
         if not self._merging and self._droppable_paths(event.mimeData()):
             event.acceptProposedAction()
+            self._set_drop_hint(True)
+
+    def dragLeaveEvent(self, event):
+        self._set_drop_hint(False)
 
     def dragMoveEvent(self, event):
         if not self._merging and self._droppable_paths(event.mimeData()):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
+        self._set_drop_hint(False)
         paths = self._droppable_paths(event.mimeData())
         if paths:
             event.acceptProposedAction()
@@ -494,6 +499,10 @@ class MainApp(QMainWindow):
             )
 
     # ── Helpers ─────────────────────────────────────────────────────
+
+    def _set_drop_hint(self, active: bool) -> None:
+        self.preview_panel.set_drop_target(active)
+        self.status_label.setText("놓으면 파일이 추가됩니다" if active else "준비")
 
     def show_guide(self) -> None:
         GuideDialog(self).exec()

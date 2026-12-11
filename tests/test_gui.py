@@ -4,7 +4,8 @@ import json
 
 import pytest
 from pypdf import PdfReader
-from PySide6.QtCore import QMimeData, QSettings, Qt, QUrl
+from PySide6.QtCore import QMimeData, QPointF, QSettings, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent
 from PySide6.QtWidgets import QMessageBox
 
 from gui.app import MainApp
@@ -229,6 +230,70 @@ def test_drop_accepts_only_supported_files(window, fixtures):
         QUrl("https://example.com/a.pdf"),
     ])
     assert window._droppable_paths(mime) == [str(fixtures / "test2.pdf")]
+
+
+def _drag_args(mime):
+    return (QPointF(5, 5).toPoint(), Qt.DropAction.CopyAction, mime,
+            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+
+
+def _file_mime(*paths):
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(p)) for p in paths])
+    return mime
+
+
+@pytest.mark.parametrize("area", ["file_list", "preview", "input", "window"])
+def test_files_can_be_dropped_anywhere_in_the_window(window, fixtures, qapp, area):
+    target = {
+        "file_list": window.file_list_widget.viewport(),
+        "preview": window.preview_panel.canvas,
+        "input": window.composer.entry,
+        "window": window,
+    }[area]
+    mime = _file_mime(fixtures / "test2.pdf")
+    syntax_before = window.composer.get_syntax()
+
+    enter = QDragEnterEvent(*_drag_args(mime))
+    enter.ignore()
+    qapp.sendEvent(target, enter)
+    assert enter.isAccepted()
+    assert window.preview_panel._well.property("dropTarget") is True
+
+    qapp.sendEvent(window, QDropEvent(QPointF(5, 5), *_drag_args(mime)[1:]))
+    assert _names(window.file_list_widget) == ["sample.pdf", "test1.pdf", "test2.pdf"]
+    assert window.composer.get_syntax() == syntax_before
+    assert window.preview_panel._well.property("dropTarget") is False
+
+
+def test_drag_of_unsupported_file_is_rejected(window, tmp_path, qapp):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("x")
+    mime = _file_mime(notes)  # keep a reference: the event does not own it
+    enter = QDragEnterEvent(*_drag_args(mime))
+    enter.ignore()
+    qapp.sendEvent(window, enter)
+    assert not enter.isAccepted()
+    assert not window.preview_panel._well.property("dropTarget")
+
+
+def test_drag_leave_clears_highlight(window, fixtures, qapp):
+    mime = _file_mime(fixtures / "test2.pdf")
+    qapp.sendEvent(window, QDragEnterEvent(*_drag_args(mime)))
+    assert window.preview_panel._well.property("dropTarget") is True
+    qapp.sendEvent(window, QDragLeaveEvent())
+    assert window.preview_panel._well.property("dropTarget") is False
+    assert window.file_list_widget.count() == 2
+
+
+def test_drop_is_ignored_while_merging(window, fixtures, qapp):
+    window._merging = True
+    mime = _file_mime(fixtures / "test2.pdf")
+    enter = QDragEnterEvent(*_drag_args(mime))
+    enter.ignore()
+    qapp.sendEvent(window, enter)
+    window._merging = False
+    assert not enter.isAccepted()
 
 
 def test_load_preset_restores_files_and_syntax(window, fixtures, tmp_path, monkeypatch):
