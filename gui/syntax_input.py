@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from core.parser import parse_page_range, ParseError
+from gui import theme
 
 class SyntaxInput(ttk.Frame):
     def __init__(self, master=None, **kwargs):
@@ -11,13 +12,27 @@ class SyntaxInput(ttk.Frame):
         
         self.entry_var = tk.StringVar()
         
-        self.entry = ttk.Entry(self, textvariable=self.entry_var)
-        self.entry.grid(row=0, column=0, sticky="ew")
-        
-        self.status_label = ttk.Label(self, text="", )
-        self.status_label.grid(row=1, column=0, sticky="w")
-        
+        # Prompt-style input box: accent chevron + monospace entry
+        self.box = ttk.Frame(self, style="Input.TFrame", padding=(10, 2))
+        self.box.grid(row=0, column=0, sticky="ew")
+        self.box.columnconfigure(1, weight=1)
+
+        self.prompt_label = ttk.Label(self.box, text="›", style="Prompt.TLabel")
+        self.prompt_label.grid(row=0, column=0, padx=(0, 4))
+
+        self.entry = ttk.Entry(
+            self.box, textvariable=self.entry_var, style="Prompt.TEntry",
+            font="TkFixedFont",
+        )
+        self.entry.grid(row=0, column=1, sticky="ew")
+
+        self.status_label = ttk.Label(self, text="", style="Muted.TLabel")
+        self.status_label.grid(row=1, column=0, sticky="w", pady=(6, 0))
+
+        self._invalid = False
         self.entry.bind('<KeyRelease>', lambda event: self.validate())
+        self.entry.bind('<FocusIn>', lambda event: self._refresh_border(), add="+")
+        self.entry.bind('<FocusOut>', lambda event: self._refresh_border(), add="+")
         
         self.entry_var.trace_add("write", lambda *args: self.validate())
 
@@ -28,20 +43,34 @@ class SyntaxInput(ttk.Frame):
         self.entry_var.set(syntax)
         self.validate()
 
+    def _refresh_border(self) -> None:
+        if self._invalid:
+            style = "InputError.TFrame"
+        elif self.focus_get() is self.entry:
+            style = "InputFocus.TFrame"
+        else:
+            style = "Input.TFrame"
+        self.box.configure(style=style)
+
+    def _set_invalid(self, invalid: bool) -> None:
+        self._invalid = invalid
+        self.entry.state(['invalid' if invalid else '!invalid'])
+        self._refresh_border()
+
     def validate(self) -> bool:
         syntax = self.get_syntax().strip()
         
         if not syntax:
             self.status_label.config(text="", foreground="")
-            self.entry.state(['!invalid'])
+            self._set_invalid(False)
             return False
             
         try:
             parse_page_range(syntax)
-            self.status_label.config(text="✓ Valid syntax", foreground="green")
-            self.entry.state(['!invalid'])
+            self.status_label.config(text="✓ Valid syntax", foreground=theme.SUCCESS)
+            self._set_invalid(False)
             return True
         except ParseError as e:
-            self.status_label.config(text=f"✗ {str(e)}", foreground="red")
-            self.entry.state(['invalid'])
+            self.status_label.config(text=f"✗ {str(e)}", foreground=theme.ERROR)
+            self._set_invalid(True)
             return False

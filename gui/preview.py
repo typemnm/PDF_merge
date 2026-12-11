@@ -54,11 +54,11 @@ class PreviewPanel(ttk.Frame):
     def _setup_ui(self) -> None:
         """Set up the UI components."""
         # Container frame for centering thumbnail
-        container = ttk.Frame(self)
+        container = ttk.Frame(self, style="Sunken.TFrame")
         container.pack(expand=True, fill=tk.BOTH)
         
         # Label for displaying thumbnail
-        self._thumbnail_label = ttk.Label(container, text="No preview available")
+        self._thumbnail_label = ttk.Label(container, text="No preview available", style="Preview.TLabel")
         self._thumbnail_label.pack(expand=True)
     
     def load_pdf(self, path: str) -> None:

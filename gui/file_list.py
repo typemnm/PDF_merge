@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 
 from core.pdf_handler import PDFHandler, PDFError
+from gui.theme import style_menu
 
 class FileListWidget(ttk.Frame):
     """
@@ -25,18 +26,18 @@ class FileListWidget(ttk.Frame):
         
     def _create_widgets(self):
         self.toolbar = ttk.Frame(self)
-        self.toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 5))
+        self.toolbar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
         
-        self.btn_up = ttk.Button(self.toolbar, text="▲ 위로", command=self.move_up, width=8)
+        self.btn_up = ttk.Button(self.toolbar, text="▲ 위로", command=self.move_up, width=7, style="Small.TButton")
         self.btn_up.pack(side="left", padx=(0, 2))
         
-        self.btn_down = ttk.Button(self.toolbar, text="▼ 아래로", command=self.move_down, width=8)
+        self.btn_down = ttk.Button(self.toolbar, text="▼ 아래로", command=self.move_down, width=7, style="Small.TButton")
         self.btn_down.pack(side="left", padx=2)
         
-        self.btn_remove = ttk.Button(self.toolbar, text="✖ 삭제", command=self.remove_selected, width=8)
+        self.btn_remove = ttk.Button(self.toolbar, text="✖ 삭제", command=self.remove_selected, width=7, style="Small.TButton")
         self.btn_remove.pack(side="left", padx=2)
 
-        self.btn_add_checked = ttk.Button(self.toolbar, text="✚ 추가", command=self._on_btn_add_checked, width=8)
+        self.btn_add_checked = ttk.Button(self.toolbar, text="✚ 추가", command=self._on_btn_add_checked, width=7, style="Small.TButton")
         self.btn_add_checked.pack(side="left", padx=2)
 
         columns = ("check", "filename", "pages", "size")
@@ -58,6 +59,7 @@ class FileListWidget(ttk.Frame):
         self.tree.configure(yscrollcommand=self.scrollbar.set)
         
         self.context_menu = tk.Menu(self, tearoff=0)
+        style_menu(self.context_menu)
         self.context_menu.add_command(label="삭제", command=self.remove_selected)
         
     def _setup_bindings(self):

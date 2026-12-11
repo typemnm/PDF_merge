@@ -7,6 +7,7 @@ from utils.constants import APP_NAME, APP_VERSION, WINDOW_SIZE, SUPPORTED_IMAGE_
 from gui.file_list import FileListWidget
 from gui.preview import PreviewPanel
 from gui.syntax_input import SyntaxInput
+from gui.theme import apply_theme
 from core.pdf_handler import PDFHandler, PDFError
 from core.parser import parse_page_range, ParseError
 from core.preset import Preset
@@ -25,6 +26,7 @@ class MainApp(tk.Tk):
 
         self._merging = False
 
+        apply_theme(self)
         self._create_widgets()
         self._setup_bindings()
         self._update_button_states()
@@ -32,7 +34,14 @@ class MainApp(tk.Tk):
     def _create_widgets(self):
         # --- Toolbar ---
         self.toolbar_frame = ttk.Frame(self)
-        self.toolbar_frame.grid(row=0, column=0, sticky="ew", padx=10, pady=5)
+        self.toolbar_frame.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 8))
+
+        self.title_label = ttk.Label(self.toolbar_frame, text=APP_NAME, style="Title.TLabel")
+        self.title_label.pack(side="left")
+        self.version_label = ttk.Label(
+            self.toolbar_frame, text=f"v{APP_VERSION}", style="Muted.TLabel"
+        )
+        self.version_label.pack(side="left", padx=(8, 20), pady=(6, 0))
 
         self.btn_add_file = ttk.Button(
             self.toolbar_frame, text="파일 추가 (Ctrl+O)", command=self._on_add_file
@@ -56,34 +65,34 @@ class MainApp(tk.Tk):
 
         # --- Main paned area ---
         self.paned_window = ttk.PanedWindow(self, orient=tk.HORIZONTAL)
-        self.paned_window.grid(row=1, column=0, sticky="nsew", padx=10, pady=5)
+        self.paned_window.grid(row=1, column=0, sticky="nsew", padx=20, pady=8)
 
         self.left_panel = ttk.LabelFrame(self.paned_window, text="파일 목록")
         self.file_list_widget = FileListWidget(self.left_panel, on_add_checked=self._on_add_checked_to_syntax)
-        self.file_list_widget.pack(fill="both", expand=True, padx=5, pady=5)
+        self.file_list_widget.pack(fill="both", expand=True, padx=12, pady=12)
 
         self.right_panel = ttk.LabelFrame(self.paned_window, text="미리보기")
         self.preview_panel = PreviewPanel(self.right_panel)
-        self.preview_panel.pack(fill="both", expand=True, padx=5, pady=5)
+        self.preview_panel.pack(fill="both", expand=True, padx=12, pady=12)
 
         self.paned_window.add(self.left_panel, weight=3)
         self.paned_window.add(self.right_panel, weight=7)
 
         # --- Syntax input area ---
         self.input_frame = ttk.LabelFrame(self, text="페이지 범위 입력")
-        self.input_frame.grid(row=2, column=0, sticky="ew", padx=10, pady=5)
+        self.input_frame.grid(row=2, column=0, sticky="ew", padx=20, pady=8)
         self.input_frame.columnconfigure(0, weight=1)
 
         self.syntax_input = SyntaxInput(self.input_frame)
-        self.syntax_input.grid(row=0, column=0, sticky="ew", padx=5, pady=5)
+        self.syntax_input.grid(row=0, column=0, sticky="ew", padx=12, pady=(12, 6))
 
         hint_text = "예시: doc.pdf:1-5,7 + other.pdf:3-10   (파일명은 파일 목록의 이름과 일치해야 합니다)"
-        self.hint_label = ttk.Label(self.input_frame, text=hint_text, foreground="gray")
-        self.hint_label.grid(row=1, column=0, sticky="w", padx=5, pady=(0, 5))
+        self.hint_label = ttk.Label(self.input_frame, text=hint_text, style="Muted.TLabel")
+        self.hint_label.grid(row=1, column=0, sticky="w", padx=12, pady=(0, 8))
 
         # --- Page size selector ---
         size_row = ttk.Frame(self.input_frame)
-        size_row.grid(row=2, column=0, sticky="w", padx=5, pady=(0, 8))
+        size_row.grid(row=2, column=0, sticky="w", padx=12, pady=(0, 12))
 
         ttk.Label(size_row, text="병합 페이지 크기:").pack(side="left")
 
@@ -110,15 +119,16 @@ class MainApp(tk.Tk):
 
         # --- Action bar ---
         self.action_frame = ttk.Frame(self)
-        self.action_frame.grid(row=3, column=0, sticky="ew", padx=10, pady=(5, 10))
+        self.action_frame.grid(row=3, column=0, sticky="ew", padx=20, pady=(8, 18))
 
         self.btn_merge = ttk.Button(
-            self.action_frame, text="병합하기 (Ctrl+S)", command=self._on_merge
+            self.action_frame, text="병합하기 (Ctrl+S)", command=self._on_merge,
+            style="Accent.TButton",
         )
-        self.btn_merge.pack(side="left", padx=5)
+        self.btn_merge.pack(side="left")
 
-        self.status_label = ttk.Label(self.action_frame, text="준비")
-        self.status_label.pack(side="left", padx=10)
+        self.status_label = ttk.Label(self.action_frame, text="준비", style="Muted.TLabel")
+        self.status_label.pack(side="left", padx=14)
 
         self.progress_bar = ttk.Progressbar(
             self.action_frame, orient="horizontal", mode="determinate", length=200
