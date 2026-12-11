@@ -1,206 +1,178 @@
 """
-Warm dark theme for the PDF Merge GUI.
+Light theme for the PDF Merge GUI (Qt).
 
 Palette and typography are inspired by the Claude Code desktop app:
-warm charcoal surfaces, cream text, and a single terracotta accent.
+cream surfaces, near-black text, and a single terracotta accent.
 """
 
-import sys
-import tkinter as tk
-from tkinter import ttk
-from tkinter import font as tkfont
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
+from PySide6.QtWidgets import QApplication
 
 # Surfaces
-BG = "#262624"        # window background
-SUNKEN = "#1F1E1D"    # inputs, lists, preview well
-SURFACE = "#30302E"   # buttons, raised controls
-HOVER = "#3A3A37"
-SELECT = "#42413D"
-BORDER = "#3F3E3A"
+BG = "#FAF9F5"          # main area
+SIDEBAR = "#F3F1E9"     # sidebar, preview well
+CARD = "#FFFFFF"        # composer, buttons, menus
+HOVER = "#ECE9DF"
+SELECT = "#E4E0D3"
+BORDER = "#E0DDD1"
+BORDER_STRONG = "#CFCBBD"
+THUMB = "#D1CEC2"
+THUMB_HOVER = "#B9B6AA"
 
 # Text
-TEXT = "#FAF9F5"
-MUTED = "#A8A59B"
-DISABLED = "#6B6962"
+TEXT = "#141413"
+MUTED = "#73726C"
+DISABLED = "#B0AEA5"
 
 # Accent and status
 ACCENT = "#D97757"
-ACCENT_HOVER = "#E08A6D"
-ACCENT_PRESSED = "#C6613F"
+ACCENT_HOVER = "#C6613F"
+ACCENT_PRESSED = "#B5573A"
+ACCENT_SOFT = "#F3D9CE"
 ON_ACCENT = "#FFFFFF"
-SUCCESS = "#8FBF7F"
-ERROR = "#F0857A"
+SUCCESS = "#3F7D3A"
+ERROR = "#BF4D43"
 
 _UI_FONTS = ("Pretendard", "Malgun Gothic", "Apple SD Gothic Neo",
-             "Noto Sans CJK KR", "Noto Sans KR", "Segoe UI")
-_MONO_FONTS = ("Cascadia Mono", "Consolas", "D2Coding", "SF Mono",
-               "Menlo", "DejaVu Sans Mono")
-_SERIF_FONTS = ("Georgia", "Cambria", "Times New Roman", "DejaVu Serif")
+             "Noto Sans CJK KR", "Noto Sans KR", "Segoe UI",
+             "Adwaita Sans", "Liberation Sans")
+_MONO_FONTS = ("Cascadia Mono", "Consolas", "D2Coding", "SF Mono", "Menlo",
+               "DejaVu Sans Mono", "Adwaita Mono", "Liberation Mono")
+_SERIF_FONTS = ("Georgia", "Cambria", "Times New Roman", "DejaVu Serif",
+                "Liberation Serif")
 
 
-def _pick(candidates, fallback_named_font):
-    available = set(tkfont.families())
+def _first_available(candidates, fallback: QFontDatabase.SystemFont) -> str:
+    available = set(QFontDatabase.families())
     for name in candidates:
         if name in available:
             return name
-    return tkfont.nametofont(fallback_named_font).actual("family")
+    return QFontDatabase.systemFont(fallback).family()
 
 
-def _enable_dark_title_bar(root):
-    """Ask Windows to draw a dark title bar; no-op elsewhere."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-        root.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
-        value = ctypes.c_int(1)
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            hwnd, 20, ctypes.byref(value), ctypes.sizeof(value)
-        )
-    except Exception:
-        pass
+def _stylesheet(ui: str, mono: str, serif: str) -> str:
+    return f"""
+QWidget {{ color: {TEXT}; font-family: "{ui}"; font-size: 13px; }}
+QMainWindow, QDialog, #mainArea {{ background: {BG}; }}
+#sidebar {{ background: {SIDEBAR}; border-right: 1px solid {BORDER}; }}
+
+QLabel {{ background: transparent; }}
+QLabel#appTitle {{ font-family: "{serif}"; font-size: 24px; }}
+QLabel#previewTitle {{ font-size: 14px; font-weight: 600; }}
+QLabel[role="muted"] {{ color: {MUTED}; }}
+QLabel[role="small"] {{ color: {MUTED}; font-size: 12px; }}
+QLabel[role="section"] {{ color: {MUTED}; font-size: 11px; font-weight: 600; }}
+QLabel#prompt {{
+    color: {ACCENT}; font-family: "{mono}"; font-size: 20px; font-weight: 700;
+}}
+
+QPushButton {{
+    background: {CARD}; border: 1px solid {BORDER_STRONG};
+    border-radius: 8px; padding: 7px 14px;
+}}
+QPushButton:hover {{ background: {HOVER}; }}
+QPushButton:pressed {{ background: {SELECT}; }}
+QPushButton:disabled {{
+    color: {DISABLED}; background: transparent; border-color: {BORDER};
+}}
+QPushButton[variant="primary"] {{
+    background: {ACCENT}; color: {ON_ACCENT}; border: 1px solid {ACCENT};
+    border-radius: 10px; padding: 8px 22px; font-weight: 600;
+}}
+QPushButton[variant="primary"]:hover {{
+    background: {ACCENT_HOVER}; border-color: {ACCENT_HOVER};
+}}
+QPushButton[variant="primary"]:pressed {{
+    background: {ACCENT_PRESSED}; border-color: {ACCENT_PRESSED};
+}}
+QPushButton[variant="primary"]:disabled {{
+    background: {HOVER}; color: {DISABLED}; border-color: {HOVER};
+}}
+QPushButton[variant="ghost"] {{
+    background: transparent; border: none; padding: 6px 10px; color: {MUTED};
+}}
+QPushButton[variant="ghost"]:hover {{ background: {HOVER}; color: {TEXT}; }}
+QPushButton[variant="ghost"]:pressed {{ background: {SELECT}; }}
+QPushButton[variant="ghost"]:disabled {{ color: {DISABLED}; }}
+QPushButton::menu-indicator {{ image: none; width: 0; }}
+
+QListWidget#fileList {{ background: transparent; border: none; outline: 0; }}
+
+QFrame#previewWell {{
+    background: {SIDEBAR}; border: 1px solid {BORDER}; border-radius: 14px;
+}}
+QFrame#composer {{
+    background: {CARD}; border: 1px solid {BORDER_STRONG}; border-radius: 16px;
+}}
+QFrame#composer[state="focus"] {{ border-color: {ACCENT}; }}
+QFrame#composer[state="error"] {{ border-color: {ERROR}; }}
+QLineEdit {{
+    background: {CARD}; border: 1px solid {BORDER_STRONG}; border-radius: 8px;
+    padding: 6px 8px; selection-background-color: {ACCENT_SOFT};
+    selection-color: {TEXT};
+}}
+QLineEdit#syntaxEdit {{
+    border: none; background: transparent; padding: 4px 0;
+    font-family: "{mono}"; font-size: 15px;
+}}
+
+QMenu {{
+    background: {CARD}; border: 1px solid {BORDER_STRONG}; padding: 6px;
+}}
+QMenu::item {{ padding: 6px 24px 6px 12px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {HOVER}; color: {TEXT}; }}
+QMenu::indicator {{ width: 0; }}
+QMenu::item:checked {{ color: {ACCENT_PRESSED}; font-weight: 600; }}
+
+QProgressBar {{
+    background: {HOVER}; border: none; border-radius: 2px;
+    min-height: 4px; max-height: 4px;
+}}
+QProgressBar::chunk {{ background: {ACCENT}; border-radius: 2px; }}
+
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar::handle:vertical {{
+    background: {THUMB}; border-radius: 3px; min-height: 30px;
+}}
+QScrollBar::handle:vertical:hover {{ background: {THUMB_HOVER}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
+
+QToolTip {{
+    background: {TEXT}; color: {BG}; border: none; padding: 4px 8px;
+}}
+"""
 
 
-def style_menu(menu: tk.Menu) -> None:
-    menu.configure(
-        bg=SURFACE, fg=TEXT, activebackground=SELECT, activeforeground=TEXT,
-        bd=0, relief="flat",
-    )
+def _palette() -> QPalette:
+    palette = QPalette()
+    roles = {
+        QPalette.ColorRole.Window: BG,
+        QPalette.ColorRole.WindowText: TEXT,
+        QPalette.ColorRole.Base: CARD,
+        QPalette.ColorRole.AlternateBase: SIDEBAR,
+        QPalette.ColorRole.Text: TEXT,
+        QPalette.ColorRole.Button: CARD,
+        QPalette.ColorRole.ButtonText: TEXT,
+        QPalette.ColorRole.Highlight: ACCENT,
+        QPalette.ColorRole.HighlightedText: ON_ACCENT,
+        QPalette.ColorRole.PlaceholderText: DISABLED,
+        QPalette.ColorRole.ToolTipBase: TEXT,
+        QPalette.ColorRole.ToolTipText: BG,
+    }
+    for role, color in roles.items():
+        palette.setColor(role, QColor(color))
+    return palette
 
 
-def apply_theme(root: tk.Tk) -> dict:
-    """Apply the theme to *root*. Returns the chosen font families."""
-    ui = _pick(_UI_FONTS, "TkDefaultFont")
-    mono = _pick(_MONO_FONTS, "TkFixedFont")
-    serif = _pick(_SERIF_FONTS, "TkDefaultFont")
+def apply_theme(app: QApplication) -> dict:
+    """Apply the theme to *app*. Returns the chosen font families."""
+    ui = _first_available(_UI_FONTS, QFontDatabase.SystemFont.GeneralFont)
+    mono = _first_available(_MONO_FONTS, QFontDatabase.SystemFont.FixedFont)
+    serif = _first_available(_SERIF_FONTS, QFontDatabase.SystemFont.GeneralFont)
 
-    for named in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
-        tkfont.nametofont(named).configure(family=ui, size=10)
-    tkfont.nametofont("TkFixedFont").configure(family=mono, size=11)
-
-    root.configure(bg=BG)
-    _enable_dark_title_bar(root)
-
-    style = ttk.Style(root)
-    style.theme_use("clam")
-
-    style.configure(
-        ".", background=BG, foreground=TEXT, fieldbackground=SUNKEN,
-        bordercolor=BORDER, lightcolor=BG, darkcolor=BG, troughcolor=SUNKEN,
-        focuscolor=BG, selectbackground=SELECT, selectforeground=TEXT,
-        insertcolor=TEXT,
-    )
-
-    # Labels
-    style.configure("Title.TLabel", font=(serif, 18), foreground=TEXT)
-    style.configure("Muted.TLabel", foreground=MUTED)
-    style.configure("Prompt.TLabel", font=(mono, 13, "bold"),
-                    foreground=ACCENT, background=SUNKEN)
-    style.configure("Preview.TLabel", background=SUNKEN, foreground=MUTED)
-    style.configure("Sunken.TFrame", background=SUNKEN)
-    for name, color in (("Input", BORDER), ("InputFocus", ACCENT),
-                        ("InputError", ERROR)):
-        style.configure(f"{name}.TFrame", background=SUNKEN,
-                        bordercolor=color, lightcolor=SUNKEN,
-                        darkcolor=SUNKEN, relief="solid", borderwidth=1)
-
-    # Buttons
-    style.configure(
-        "TButton", background=SURFACE, foreground=TEXT, bordercolor=BORDER,
-        lightcolor=SURFACE, darkcolor=SURFACE, relief="flat",
-        padding=(12, 6), focusthickness=0,
-    )
-    style.map(
-        "TButton",
-        background=[("disabled", BG), ("pressed", SELECT), ("active", HOVER)],
-        lightcolor=[("disabled", BG), ("pressed", SELECT), ("active", HOVER)],
-        darkcolor=[("disabled", BG), ("pressed", SELECT), ("active", HOVER)],
-        foreground=[("disabled", DISABLED)],
-    )
-    style.configure(
-        "Accent.TButton", background=ACCENT, foreground=ON_ACCENT,
-        bordercolor=ACCENT, lightcolor=ACCENT, darkcolor=ACCENT,
-        padding=(18, 8), font=(ui, 10, "bold"),
-    )
-    accent_states = [("disabled", SURFACE), ("pressed", ACCENT_PRESSED),
-                     ("active", ACCENT_HOVER)]
-    style.map(
-        "Accent.TButton",
-        background=accent_states, lightcolor=accent_states,
-        darkcolor=accent_states,
-        bordercolor=[("disabled", BORDER), ("pressed", ACCENT_PRESSED),
-                     ("active", ACCENT_HOVER)],
-        foreground=[("disabled", DISABLED)],
-    )
-    style.configure("Small.TButton", padding=(8, 4))
-
-    # Cards
-    style.configure("TLabelframe", background=BG, bordercolor=BORDER,
-                    lightcolor=BG, darkcolor=BG, relief="solid", borderwidth=1)
-    style.configure("TLabelframe.Label", background=BG, foreground=MUTED,
-                    font=(ui, 9, "bold"))
-
-    # File list
-    style.configure(
-        "Treeview", background=SUNKEN, fieldbackground=SUNKEN,
-        foreground=TEXT, bordercolor=BORDER, lightcolor=SUNKEN,
-        darkcolor=SUNKEN, rowheight=30, borderwidth=1,
-    )
-    style.map("Treeview", background=[("selected", SELECT)],
-              foreground=[("selected", TEXT)])
-    style.configure(
-        "Treeview.Heading", background=BG, foreground=MUTED, relief="flat",
-        bordercolor=BORDER, lightcolor=BG, darkcolor=BG, padding=(6, 6),
-        font=(ui, 9),
-    )
-    style.map("Treeview.Heading", background=[("active", SURFACE)])
-
-    # Inputs
-    style.configure(
-        "TEntry", fieldbackground=SUNKEN, foreground=TEXT, insertcolor=TEXT,
-        bordercolor=BORDER, lightcolor=SUNKEN, darkcolor=SUNKEN, padding=8,
-    )
-    style.map("TEntry", bordercolor=[("invalid", ERROR), ("focus", ACCENT)])
-    style.configure("Prompt.TEntry", bordercolor=SUNKEN, padding=(4, 8))
-    style.map("Prompt.TEntry",
-              bordercolor=[("invalid", SUNKEN), ("focus", SUNKEN)])
-
-    style.configure(
-        "TCombobox", fieldbackground=SUNKEN, background=SURFACE,
-        foreground=TEXT, arrowcolor=MUTED, bordercolor=BORDER,
-        lightcolor=SUNKEN, darkcolor=SUNKEN, padding=6,
-    )
-    style.map(
-        "TCombobox",
-        fieldbackground=[("readonly", SUNKEN)],
-        foreground=[("readonly", TEXT)],
-        selectbackground=[("readonly", SUNKEN)],
-        selectforeground=[("readonly", TEXT)],
-        bordercolor=[("focus", ACCENT)],
-        arrowcolor=[("active", TEXT)],
-    )
-    root.option_add("*TCombobox*Listbox.background", SURFACE)
-    root.option_add("*TCombobox*Listbox.foreground", TEXT)
-    root.option_add("*TCombobox*Listbox.selectBackground", SELECT)
-    root.option_add("*TCombobox*Listbox.selectForeground", TEXT)
-    root.option_add("*TCombobox*Listbox.borderWidth", 0)
-
-    # Progress, scrollbars, sash
-    style.configure(
-        "Horizontal.TProgressbar", troughcolor=SUNKEN, background=ACCENT,
-        bordercolor=SUNKEN, lightcolor=ACCENT, darkcolor=ACCENT, thickness=6,
-    )
-    style.configure(
-        "Vertical.TScrollbar", background=SURFACE, troughcolor=SUNKEN,
-        bordercolor=SUNKEN, lightcolor=SURFACE, darkcolor=SURFACE,
-        arrowcolor=MUTED, relief="flat",
-    )
-    style.map("Vertical.TScrollbar",
-              background=[("active", HOVER), ("disabled", SUNKEN)],
-              lightcolor=[("active", HOVER), ("disabled", SUNKEN)],
-              darkcolor=[("active", HOVER), ("disabled", SUNKEN)])
-    style.configure("TPanedwindow", background=BG)
-    style.configure("Sash", sashthickness=10, background=BG)
-
+    app.setStyle("Fusion")
+    app.setPalette(_palette())
+    app.setFont(QFont(ui, 10))
+    app.setStyleSheet(_stylesheet(ui, mono, serif))
     return {"ui": ui, "mono": mono, "serif": serif}

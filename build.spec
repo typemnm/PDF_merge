@@ -43,19 +43,12 @@ a = Analysis(
         + collect_submodules('pypdf')
         + collect_submodules('pypdfium2')
         + collect_submodules('PIL')
-        + [
-            'tkinter',
-            'tkinter.ttk',
-            'tkinter.filedialog',
-            'tkinter.messagebox',
-            'tkinter.simpledialog',
-        ]
     ),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        'matplotlib', 'numpy', 'scipy', 'pandas', 'pytest',
+        'matplotlib', 'numpy', 'scipy', 'pandas', 'pytest', 'tkinter',
         'PIL._avif', 'PIL._webp',
     ],
     win_no_prefer_redirects=False,

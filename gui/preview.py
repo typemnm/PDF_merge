@@ -1,268 +1,237 @@
 """
-PDF Preview Panel for displaying PDF page thumbnails.
+Preview panel: shows one page of the selected PDF (or an image file).
 
-This module implements the PreviewPanel class which renders PDF pages
-as thumbnails using pypdfium2. Features include:
-- Thumbnail caching to avoid re-rendering
-- Background threading to prevent UI blocking
-- Thread-safe UI updates via tkinter's after() mechanism
+Pages are rendered with pypdfium2 in a background thread and cached, so
+the UI never blocks on rendering.
 """
 
-import tkinter as tk
-from tkinter import ttk
-from PIL import Image, ImageTk
-import pypdfium2 as pdfium
 import threading
-from typing import Dict, Tuple, Optional
 from pathlib import Path
 
-from utils.constants import THUMBNAIL_SIZE
+import pypdfium2 as pdfium
+from PIL import Image
+from PySide6.QtCore import QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+)
+
+from core.pdf_handler import PDFHandler
+from gui import theme
+
+_RENDER_LONG_SIDE = 1600   # px; rendered once, scaled down to fit the panel
+_CACHE_LIMIT = 24
+_EMPTY_TEXT = "파일을 추가하거나 여기로 끌어다 놓으세요"
 
 
-class PreviewPanel(ttk.Frame):
-    """
-    A panel for displaying PDF page previews as thumbnails.
-    
-    This class renders PDF pages using pypdfium2 and displays them as
-    thumbnails. Rendering is done in background threads to prevent UI
-    freezing, and thumbnails are cached to improve performance.
-    
-    Attributes:
-        _cache: Dictionary mapping (path, page_num) to ImageTk.PhotoImage
-        _current_pdf_path: Path to currently loaded PDF file
-        _thumbnail_label: Label widget for displaying thumbnail
-    """
-    
-    def __init__(self, parent: tk.Widget):
-        """
-        Initialize the PreviewPanel.
-        
-        Args:
-            parent: Parent tkinter widget
-        """
+def _to_qimage(pil_image: Image.Image) -> QImage:
+    rgba = pil_image.convert("RGBA")
+    data = rgba.tobytes()
+    image = QImage(data, rgba.width, rgba.height, rgba.width * 4,
+                   QImage.Format.Format_RGBA8888)
+    return image.copy()  # detach from the Python buffer
+
+
+def render_page(path: str, page: int) -> tuple[QImage, int]:
+    """Render *page* (0-based) of *path*. Returns (image, page_count)."""
+    if not Path(path).exists():
+        raise FileNotFoundError(f"File not found: {path}")
+
+    if PDFHandler.is_image(path):
+        with Image.open(path) as img:
+            img.thumbnail((_RENDER_LONG_SIDE, _RENDER_LONG_SIDE), Image.Resampling.LANCZOS)
+            return _to_qimage(img), 1
+
+    pdf = pdfium.PdfDocument(path)
+    try:
+        count = len(pdf)
+        if page < 0 or page >= count:
+            raise IndexError(f"Page {page} out of range (PDF has {count} pages)")
+        pdf_page = pdf[page]
+        width, height = pdf_page.get_size()
+        scale = min(_RENDER_LONG_SIDE / max(width, height), 4.0)
+        return _to_qimage(pdf_page.render(scale=scale).to_pil()), count
+    finally:
+        pdf.close()
+
+
+class _PageCanvas(QWidget):
+    """Paints the page image scaled to fit, with a soft shadow, or a message."""
+
+    def __init__(self, parent=None):
         super().__init__(parent)
-        
-        # Thumbnail cache: (path, page_num) -> ImageTk.PhotoImage
-        self._cache: Dict[Tuple[str, int], ImageTk.PhotoImage] = {}
-        
-        # Currently loaded PDF path
-        self._current_pdf_path: Optional[str] = None
-        
-        # UI setup
-        self._setup_ui()
-    
-    def _setup_ui(self) -> None:
-        """Set up the UI components."""
-        # Container frame for centering thumbnail
-        container = ttk.Frame(self, style="Sunken.TFrame")
-        container.pack(expand=True, fill=tk.BOTH)
-        
-        # Label for displaying thumbnail
-        self._thumbnail_label = ttk.Label(container, text="No preview available", style="Preview.TLabel")
-        self._thumbnail_label.pack(expand=True)
-    
-    def load_pdf(self, path: str) -> None:
-        """
-        Load a PDF file for preview.
+        self._image: QImage | None = None
+        self._message = _EMPTY_TEXT
+        self.setMinimumSize(200, 200)
 
-        Args:
-            path: Path to the PDF file to load
-        """
-        self._current_pdf_path = path
-        # Automatically show first page
+    def set_image(self, image: QImage) -> None:
+        self._image, self._message = image, ""
+        self.update()
+
+    def set_message(self, message: str) -> None:
+        self._image, self._message = None, message
+        self.update()
+
+    def has_image(self) -> bool:
+        return self._image is not None
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+
+        if self._image is None:
+            painter.setPen(QColor(theme.MUTED))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._message)
+            return
+
+        margin = 28
+        available = QSize(self.width() - 2 * margin, self.height() - 2 * margin)
+        size = self._image.size().scaled(available, Qt.AspectRatioMode.KeepAspectRatio)
+        target = QRectF(
+            (self.width() - size.width()) / 2, (self.height() - size.height()) / 2,
+            size.width(), size.height(),
+        )
+        painter.setPen(Qt.PenStyle.NoPen)
+        for spread, alpha in ((8, 4), (5, 7), (2, 12)):
+            painter.setBrush(QColor(20, 20, 19, alpha))
+            painter.drawRoundedRect(
+                target.adjusted(-spread, -spread + 2, spread, spread + 2), 4, 4
+            )
+        painter.drawImage(target, self._image)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(theme.BORDER_STRONG), 1))
+        painter.drawRect(target)
+
+
+class PreviewPanel(QWidget):
+    """File name, page navigation, and the rendered page."""
+
+    _rendered = Signal(int, str, int, object, int)   # token, path, page, image, count
+    _failed = Signal(int, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._cache: dict[tuple[str, int], tuple[QImage, int]] = {}
+        self._path: str | None = None
+        self._page = 0
+        self._page_count = 0
+        self._token = 0
+
+        self._build_ui()
+        self._rendered.connect(self._on_rendered)
+        self._failed.connect(self._on_failed)
+        self._update_nav()
+
+    def _build_ui(self) -> None:
+        self.title_label = QLabel("미리보기")
+        self.title_label.setObjectName("previewTitle")
+
+        self.btn_prev = QPushButton("‹")
+        self.btn_next = QPushButton("›")
+        for button, step in ((self.btn_prev, -1), (self.btn_next, 1)):
+            button.setProperty("variant", "ghost")
+            button.setFixedWidth(32)
+            button.clicked.connect(lambda _=False, s=step: self.show_page(self._page + s))
+        self.page_label = QLabel("")
+        self.page_label.setProperty("role", "muted")
+
+        header = QHBoxLayout()
+        header.setContentsMargins(4, 0, 0, 0)
+        header.addWidget(self.title_label, 1)
+        header.addWidget(self.btn_prev)
+        header.addWidget(self.page_label)
+        header.addWidget(self.btn_next)
+
+        self.canvas = _PageCanvas()
+        well = QFrame()
+        well.setObjectName("previewWell")
+        well_layout = QVBoxLayout(well)
+        well_layout.setContentsMargins(1, 1, 1, 1)
+        well_layout.addWidget(self.canvas)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+        layout.addLayout(header)
+        layout.addWidget(well, 1)
+
+    # ── Public API ──────────────────────────────────────────────────
+
+    def load(self, path: str) -> None:
+        """Show the first page of a PDF, or an image file."""
+        self._path = path
+        self._page_count = 0
+        self.title_label.setText(Path(path).name)
         self.show_page(0)
 
-    def load_image(self, path: str) -> None:
-        """Display an image file as a thumbnail preview."""
-        self._current_pdf_path = None
-        self._thumbnail_label.config(image='', text="로딩 중...")
+    def clear(self) -> None:
+        self._path = None
+        self._page_count = 0
+        self._token += 1
+        self.title_label.setText("미리보기")
+        self.canvas.set_message(_EMPTY_TEXT)
+        self._update_nav()
 
-        def _render():
-            try:
-                with Image.open(path) as img:
-                    img_copy = img.copy()
-                img_copy.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
-                self.after(0, lambda: self._show_pil_image(img_copy))
-            except Exception as e:
-                try:
-                    self.after(0, lambda: self._show_error(f"이미지 로드 오류: {e}"))
-                except Exception:
-                    pass
-
-        import threading
-        threading.Thread(target=_render, daemon=True).start()
-    
-    def show_page(self, page_num: int) -> None:
-        """
-        Display a specific page as thumbnail.
-        
-        This method checks the cache first. If the thumbnail is not cached,
-        it renders the page in a background thread to avoid blocking the UI.
-        
-        Args:
-            page_num: Page number (0-based indexing)
-        """
-        if self._current_pdf_path is None:
-            self._thumbnail_label.config(
-                image='',
-                text="No PDF loaded"
-            )
+    def show_page(self, page: int) -> None:
+        """Display *page* (0-based) of the loaded file."""
+        if self._path is None:
             return
-        
-        cache_key = (self._current_pdf_path, page_num)
-        
-        # Check cache first
-        if cache_key in self._cache:
-            thumbnail = self._cache[cache_key]
-            self._thumbnail_label.config(image=thumbnail, text='')
-            # Keep a reference to prevent garbage collection
-            self._thumbnail_label.image = thumbnail
-        else:
-            # Show loading message
-            self._thumbnail_label.config(
-                image='',
-                text=f"Loading page {page_num + 1}..."
-            )
-            
-            # Render in background thread
-            thread = threading.Thread(
-                target=self._render_thumbnail_background,
-                args=(self._current_pdf_path, page_num),
-                daemon=True
-            )
-            thread.start()
-    
-    def _render_thumbnail_background(self, path: str, page_num: int) -> None:
-        """
-        Render thumbnail in background thread.
-        
-        This method runs in a separate thread to avoid blocking the UI.
-        Once rendering is complete, it schedules a UI update on the main
-        thread using tkinter's after() mechanism.
-        
-        Args:
-            path: Path to PDF file
-            page_num: Page number (0-based)
-        """
-        try:
-            # Render to PIL Image (safe in background thread)
-            pil_image = self._render_to_pil(path, page_num)
-            
-            # Schedule UI update on main thread (PhotoImage creation must be on main thread)
-            self.after(0, lambda: self._update_thumbnail_ui(pil_image, path, page_num))
-            
-        except Exception as e:
-            error_msg = f"Error rendering page: {str(e)}"
-            # Must use try-except because after() may fail if widget is destroyed
-            try:
-                self.after(0, lambda: self._show_error(error_msg))
-            except:
-                pass
-    
-    def _show_pil_image(self, pil_image: Image.Image) -> None:
-        """Display a PIL Image in the thumbnail label (main thread)."""
-        photo = ImageTk.PhotoImage(pil_image)
-        self._thumbnail_label.config(image=photo, text='')
-        self._thumbnail_label.image = photo
+        if self._page_count and not 0 <= page < self._page_count:
+            return
+        self._page = page
+        self._token += 1
 
-    def _update_thumbnail_ui(
-        self,
-        pil_image: Image.Image,
-        path: str,
-        page_num: int
-    ) -> None:
-        """
-        Update UI with rendered thumbnail (runs on main thread).
-        
-        Args:
-            pil_image: PIL Image to convert to PhotoImage
-            path: PDF file path
-            page_num: Page number
-        """
-        # Convert to ImageTk.PhotoImage (must happen on main thread)
-        thumbnail = ImageTk.PhotoImage(pil_image)
-        
-        self._thumbnail_label.config(image=thumbnail, text='')
-        # Keep reference to prevent garbage collection
-        self._thumbnail_label.image = thumbnail
-        
-        cache_key = (path, page_num)
-        self._cache[cache_key] = thumbnail
-    
-    def _show_error(self, message: str) -> None:
-        """
-        Show error message in UI (runs on main thread).
-        
-        Args:
-            message: Error message to display
-        """
-        self._thumbnail_label.config(image='', text=message)
-    
-    def _render_to_pil(self, path: str, page: int) -> Image.Image:
-        """
-        Render a PDF page to a PIL Image (safe for background threads).
-        
-        Args:
-            path: Path to the PDF file
-            page: Page number (0-based indexing)
-        
-        Returns:
-            PIL.Image.Image resized to thumbnail dimensions
-        
-        Raises:
-            FileNotFoundError: If PDF file doesn't exist
-            IndexError: If page number is out of range
-        """
-        pdf_path = Path(path)
-        if not pdf_path.exists():
-            raise FileNotFoundError(f"PDF file not found: {path}")
-        
-        pdf = pdfium.PdfDocument(path)
-        
+        cached = self._cache.get((self._path, page))
+        if cached:
+            self._show(*cached)
+            return
+
+        self.canvas.set_message("불러오는 중…")
+        self._update_nav()
+        threading.Thread(
+            target=self._render_in_background,
+            args=(self._token, self._path, page), daemon=True,
+        ).start()
+
+    def has_image(self) -> bool:
+        return self.canvas.has_image()
+
+    # ── Internals ───────────────────────────────────────────────────
+
+    def _render_in_background(self, token: int, path: str, page: int) -> None:
         try:
-            if page < 0 or page >= len(pdf):
-                raise IndexError(
-                    f"Page {page} out of range (PDF has {len(pdf)} pages)"
-                )
-            
-            pdf_page = pdf[page]
-            
-            # pypdfium2 uses 1 unit = 1/72 inch, scale=1 gives 72dpi
-            # For better quality thumbnails, render at higher resolution then downscale
-            scale = 2.0
-            
-            bitmap = pdf_page.render(scale=scale)
-            pil_image = bitmap.to_pil()
-            
-            # Resize to thumbnail size (maintains aspect ratio)
-            pil_image.thumbnail(THUMBNAIL_SIZE, Image.Resampling.LANCZOS)
-            
-            return pil_image
-            
-        finally:
-            pdf.close()
-    
-    def get_thumbnail(self, path: str, page: int) -> ImageTk.PhotoImage:
-        """
-        Render a PDF page to a thumbnail image.
-        
-        This method uses pypdfium2 to render a PDF page at the appropriate
-        scale, then resizes it to the thumbnail size defined in constants.
-        
-        Note: This method must be called from the main thread as it creates
-        an ImageTk.PhotoImage. For background rendering, use _render_to_pil.
-        
-        Args:
-            path: Path to the PDF file
-            page: Page number (0-based indexing)
-        
-        Returns:
-            ImageTk.PhotoImage suitable for display in tkinter
-        
-        Raises:
-            FileNotFoundError: If PDF file doesn't exist
-            IndexError: If page number is out of range
-            Exception: For other PDF rendering errors
-        """
-        pil_image = self._render_to_pil(path, page)
-        return ImageTk.PhotoImage(pil_image)
+            try:
+                image, count = render_page(path, page)
+            except Exception as e:
+                self._failed.emit(token, str(e))
+                return
+            self._rendered.emit(token, path, page, image, count)
+        except RuntimeError:
+            pass  # panel was destroyed while rendering
+
+    def _on_rendered(self, token, path, page, image, count) -> None:
+        if len(self._cache) >= _CACHE_LIMIT:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[(path, page)] = (image, count)
+        if token == self._token:
+            self._show(image, count)
+
+    def _on_failed(self, token: int, message: str) -> None:
+        if token == self._token:
+            self.canvas.set_message(f"미리보기를 표시할 수 없습니다\n{message}")
+            self._update_nav()
+
+    def _show(self, image: QImage, count: int) -> None:
+        self._page_count = count
+        self.canvas.set_image(image)
+        self._update_nav()
+
+    def _update_nav(self) -> None:
+        multi = self._page_count > 1
+        for widget in (self.btn_prev, self.btn_next, self.page_label):
+            widget.setVisible(multi)
+        if multi:
+            self.page_label.setText(f"{self._page + 1} / {self._page_count}")
+            self.btn_prev.setEnabled(self._page > 0)
+            self.btn_next.setEnabled(self._page < self._page_count - 1)

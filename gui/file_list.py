@@ -1,199 +1,264 @@
-import tkinter as tk
-from tkinter import ttk
+"""File list for the sidebar: checkable, reorderable rows with file info."""
+
+import itertools
 import threading
 from pathlib import Path
 
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import (
+    QAbstractItemView, QListWidget, QListWidgetItem, QMenu, QStyle,
+    QStyledItemDelegate,
+)
+
 from core.pdf_handler import PDFHandler, PDFError
-from gui.theme import style_menu
+from gui import theme
 
-class FileListWidget(ttk.Frame):
+PATH_ROLE = Qt.ItemDataRole.UserRole
+PAGES_ROLE = Qt.ItemDataRole.UserRole + 1   # None while loading, 0 on error
+SIZE_ROLE = Qt.ItemDataRole.UserRole + 2
+UID_ROLE = Qt.ItemDataRole.UserRole + 3
+
+_ROW_HEIGHT = 52
+_CHECK_ZONE = 38  # px from the row's left edge that toggles the checkbox
+
+
+def _format_size(num_bytes: int) -> str:
+    kb = num_bytes / 1024
+    return f"{kb / 1024:.1f} MB" if kb > 1024 else f"{kb:.0f} KB"
+
+
+def _is_checked(index) -> bool:
+    return Qt.CheckState(index.data(Qt.ItemDataRole.CheckStateRole)) == Qt.CheckState.Checked
+
+
+def _meta_text(index) -> str:
+    pages = index.data(PAGES_ROLE)
+    if pages is None:
+        return "불러오는 중…"
+    if pages == 0:
+        return "읽을 수 없음"
+    kind = "이미지" if PDFHandler.is_image(index.data(PATH_ROLE)) else f"{pages}페이지"
+    return f"{kind} · {index.data(SIZE_ROLE)}"
+
+
+class _RowDelegate(QStyledItemDelegate):
+    """Paints a row as: checkbox, file name, and a muted info line."""
+
+    def sizeHint(self, option, index):
+        return QSize(0, _ROW_HEIGHT)
+
+    def paint(self, painter: QPainter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        row = QRectF(option.rect).adjusted(4, 2, -4, -2)
+
+        if option.state & QStyle.StateFlag.State_Selected:
+            self._fill(painter, row, theme.SELECT)
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            self._fill(painter, row, theme.HOVER)
+
+        box = QRectF(row.left() + 10, row.center().y() - 8, 16, 16)
+        self._paint_checkbox(painter, box, _is_checked(index))
+
+        text_left = box.right() + 12
+        text_width = row.right() - text_left - 8
+        name_font = QFont(option.font)
+        name_font.setPixelSize(13)
+        painter.setFont(name_font)
+        painter.setPen(QColor(theme.TEXT))
+        name = painter.fontMetrics().elidedText(
+            Path(index.data(PATH_ROLE)).name, Qt.TextElideMode.ElideMiddle, int(text_width)
+        )
+        painter.drawText(
+            QRectF(text_left, row.top() + 6, text_width, 20),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name,
+        )
+
+        meta_font = QFont(option.font)
+        meta_font.setPixelSize(11)
+        painter.setFont(meta_font)
+        painter.setPen(QColor(theme.MUTED))
+        painter.drawText(
+            QRectF(text_left, row.top() + 26, text_width, 16),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, _meta_text(index),
+        )
+        painter.restore()
+
+    @staticmethod
+    def _fill(painter, rect, color):
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawRoundedRect(rect, 8, 8)
+
+    @staticmethod
+    def _paint_checkbox(painter, box, checked):
+        if checked:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.ACCENT))
+            painter.drawRoundedRect(box, 4, 4)
+            pen = QPen(QColor(theme.ON_ACCENT), 1.8)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            painter.drawPolyline([
+                QPointF(box.left() + 4, box.center().y()),
+                QPointF(box.left() + 7, box.bottom() - 4.5),
+                QPointF(box.right() - 3.5, box.top() + 4.5),
+            ])
+        else:
+            painter.setPen(QPen(QColor(theme.BORDER_STRONG), 1.2))
+            painter.setBrush(QColor(theme.CARD))
+            painter.drawRoundedRect(box.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4)
+
+    def editorEvent(self, event, model, option, index):
+        if (event.type() == QEvent.Type.MouseButtonRelease
+                and event.button() == Qt.MouseButton.LeftButton
+                and event.position().x() - option.rect.left() <= _CHECK_ZONE):
+            new_state = Qt.CheckState.Unchecked if _is_checked(index) else Qt.CheckState.Checked
+            model.setData(index, new_state, Qt.ItemDataRole.CheckStateRole)
+            return True
+        return False
+
+
+class FileListWidget(QListWidget):
     """
-    Widget for displaying and managing a list of PDF files.
-    Supports displaying file info, reordering, and removal.
+    List of PDF/image files. Rows can be checked, reordered by drag or
+    buttons, and removed. Page count and size load in the background.
     """
-    def __init__(self, parent, on_add_checked=None, **kwargs):
-        super().__init__(parent, **kwargs)
 
-        self.columnconfigure(0, weight=1)
-        self.rowconfigure(1, weight=1)
+    files_changed = Signal()
+    _info_ready = Signal(str, int, str)
 
-        self._paths = {}
-        self._checked = {}
-        self._on_add_checked = on_add_checked
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("fileList")
+        self._uids = itertools.count()
 
-        self._create_widgets()
-        self._setup_bindings()
-        
-    def _create_widgets(self):
-        self.toolbar = ttk.Frame(self)
-        self.toolbar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
-        
-        self.btn_up = ttk.Button(self.toolbar, text="▲ 위로", command=self.move_up, width=7, style="Small.TButton")
-        self.btn_up.pack(side="left", padx=(0, 2))
-        
-        self.btn_down = ttk.Button(self.toolbar, text="▼ 아래로", command=self.move_down, width=7, style="Small.TButton")
-        self.btn_down.pack(side="left", padx=2)
-        
-        self.btn_remove = ttk.Button(self.toolbar, text="✖ 삭제", command=self.remove_selected, width=7, style="Small.TButton")
-        self.btn_remove.pack(side="left", padx=2)
+        self.setItemDelegate(_RowDelegate(self))
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setMouseTracking(True)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
+        self._info_ready.connect(self._apply_info)
 
-        self.btn_add_checked = ttk.Button(self.toolbar, text="✚ 추가", command=self._on_btn_add_checked, width=7, style="Small.TButton")
-        self.btn_add_checked.pack(side="left", padx=2)
-
-        columns = ("check", "filename", "pages", "size")
-        self.tree = ttk.Treeview(self, columns=columns, show="headings", selectmode="extended")
-        self.tree.heading("check", text="")
-        self.tree.heading("filename", text="파일명")
-        self.tree.heading("pages", text="페이지 수")
-        self.tree.heading("size", text="크기")
-
-        self.tree.column("check", width=25, anchor="center", stretch=False)
-        self.tree.column("filename", width=150, anchor="w")
-        self.tree.column("pages", width=70, anchor="center")
-        self.tree.column("size", width=70, anchor="e")
-        
-        self.tree.grid(row=1, column=0, sticky="nsew")
-        
-        self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
-        self.scrollbar.grid(row=1, column=1, sticky="ns")
-        self.tree.configure(yscrollcommand=self.scrollbar.set)
-        
-        self.context_menu = tk.Menu(self, tearoff=0)
-        style_menu(self.context_menu)
-        self.context_menu.add_command(label="삭제", command=self.remove_selected)
-        
-    def _setup_bindings(self):
-        self.tree.bind("<Button-3>", self._show_context_menu)
-        if self.tk.call('tk', 'windowingsystem') == 'aqua':
-            self.tree.bind("<Button-2>", self._show_context_menu)
-            self.tree.bind("<Control-Button-1>", self._show_context_menu)
-
-        self.tree.bind("<ButtonPress-1>", self._on_drag_start)
-        self.tree.bind("<ButtonRelease-1>", self._on_click_or_drag_release)
-        self._drag_item = None
+    # ── Public API ──────────────────────────────────────────────────
 
     def add_file(self, path: str) -> None:
-        path_obj = Path(path)
-        filename = path_obj.name
-
-        item_id = self.tree.insert("", "end", values=("☐", filename, "Loading...", "Loading..."))
-        self._paths[item_id] = str(path_obj.absolute())
-        self._checked[item_id] = False
-        
-        thread = threading.Thread(target=self._fetch_file_info, args=(item_id, path), daemon=True)
-        thread.start()
-        
-    def _fetch_file_info(self, item_id: str, path: str):
-        try:
-            path_obj = Path(path)
-            
-            if path_obj.exists():
-                size_kb = path_obj.stat().st_size / 1024
-                if size_kb > 1024:
-                    size_str = f"{size_kb / 1024:.1f} MB"
-                else:
-                    size_str = f"{size_kb:.0f} KB"
-            else:
-                size_str = "N/A"
-                
-            try:
-                if PDFHandler.is_image(path):
-                    pages_str = "1 (이미지)"
-                else:
-                    pages = PDFHandler.get_page_count(path)
-                    pages_str = str(pages)
-            except PDFError:
-                pages_str = "Error"
-                
-            self.after(0, self._update_item, item_id, pages_str, size_str)
-            
-        except Exception:
-            self.after(0, self._update_item, item_id, "Error", "Error")
-            
-    def _update_item(self, item_id: str, pages_str: str, size_str: str):
-        if self.tree.exists(item_id):
-            current_values = self.tree.item(item_id, "values")
-            self.tree.item(item_id, values=(current_values[0], current_values[1], pages_str, size_str))
+        uid = str(next(self._uids))
+        item = QListWidgetItem()
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setCheckState(Qt.CheckState.Unchecked)
+        item.setData(PATH_ROLE, str(Path(path).absolute()))
+        item.setData(PAGES_ROLE, None)
+        item.setData(SIZE_ROLE, "")
+        item.setData(UID_ROLE, uid)
+        item.setToolTip(str(Path(path).absolute()))
+        self.addItem(item)
+        self.files_changed.emit()
+        threading.Thread(target=self._fetch_info, args=(uid, path), daemon=True).start()
 
     def clear(self) -> None:
-        """Remove all files from the list."""
-        for item in self.tree.get_children():
-            self.tree.delete(item)
-        self._paths.clear()
-        self._checked.clear()
+        super().clear()
+        self.files_changed.emit()
 
     def remove_selected(self) -> None:
-        selected = self.tree.selection()
-        for item in selected:
-            if item in self._paths:
-                del self._paths[item]
-            self._checked.pop(item, None)
-            self.tree.delete(item)
+        for item in self.selectedItems():
+            self.takeItem(self.row(item))
+        self.files_changed.emit()
 
     def get_files(self) -> list[str]:
-        return [self._paths[item] for item in self.tree.get_children() if item in self._paths]
+        return [self.item(i).data(PATH_ROLE) for i in range(self.count())]
 
-    def move_up(self) -> None:
-        selected = self.tree.selection()
-        for item in selected:
-            idx = self.tree.index(item)
-            if idx > 0:
-                self.tree.move(item, "", idx - 1)
+    def current_path(self) -> str | None:
+        items = self.selectedItems()
+        return items[0].data(PATH_ROLE) if items else None
 
-    def move_down(self) -> None:
-        selected = reversed(self.tree.selection())
-        last_idx = len(self.tree.get_children()) - 1
-        for item in selected:
-            idx = self.tree.index(item)
-            if idx < last_idx:
-                self.tree.move(item, "", idx + 1)
-                
-    def _show_context_menu(self, event):
-        item = self.tree.identify_row(event.y)
-        if item:
-            if item not in self.tree.selection():
-                self.tree.selection_set(item)
-            self.context_menu.post(event.x_root, event.y_root)
-
-    def _on_drag_start(self, event):
-        item = self.tree.identify_row(event.y)
-        if item:
-            self._drag_item = item
-
-    def _on_click_or_drag_release(self, event):
-        col = self.tree.identify_column(event.x)
-        item = self.tree.identify_row(event.y)
-
-        if col == "#1" and item:
-            self._toggle_check(item)
-            return
-
-        if not self._drag_item:
-            return
-
-        target = self.tree.identify_row(event.y)
-        if target and target != self._drag_item:
-            target_idx = self.tree.index(target)
-            self.tree.move(self._drag_item, "", target_idx)
-            self.tree.selection_set(self._drag_item)
-
-        self._drag_item = None
-
-    def _toggle_check(self, item_id: str) -> None:
-        self._checked[item_id] = not self._checked.get(item_id, False)
-        current_values = self.tree.item(item_id, "values")
-        check_char = "☑" if self._checked[item_id] else "☐"
-        self.tree.item(item_id, values=(check_char,) + tuple(current_values[1:]))
-
-    def get_checked_files(self) -> list[tuple[str, str]]:
-        """Return (filename, pages_str) for each checked item in display order."""
+    def get_checked_files(self) -> list[tuple[str, int]]:
+        """Return (filename, page_count) for each checked row in display order."""
         result = []
-        for item in self.tree.get_children():
-            if self._checked.get(item, False):
-                values = self.tree.item(item, "values")
-                result.append((values[1], values[2]))
+        for i in range(self.count()):
+            item = self.item(i)
+            if item.checkState() == Qt.CheckState.Checked:
+                result.append((Path(item.data(PATH_ROLE)).name, item.data(PAGES_ROLE) or 1))
         return result
 
-    def _on_btn_add_checked(self) -> None:
-        if self._on_add_checked:
-            self._on_add_checked()
+    def move_up(self) -> None:
+        self._move_selected(-1)
+
+    def move_down(self) -> None:
+        self._move_selected(1)
+
+    # ── Internals ───────────────────────────────────────────────────
+
+    def _move_selected(self, step: int) -> None:
+        rows = sorted((self.row(i) for i in self.selectedItems()), reverse=step > 0)
+        limit = self.count() - 1 if step > 0 else 0
+        moved = []
+        for row in rows:
+            if row == limit:
+                # Rows already at the edge stay put and block those behind them
+                limit -= step
+                moved.append(self.item(row))
+                continue
+            item = self.takeItem(row)
+            self.insertItem(row + step, item)
+            moved.append(item)
+        for item in moved:
+            item.setSelected(True)
+
+    def _fetch_info(self, uid: str, path: str) -> None:
+        try:
+            size = _format_size(Path(path).stat().st_size)
+        except OSError:
+            size = "N/A"
+        try:
+            pages = 1 if PDFHandler.is_image(path) else PDFHandler.get_page_count(path)
+        except PDFError:
+            pages = 0
+        try:
+            self._info_ready.emit(uid, pages, size)
+        except RuntimeError:
+            pass  # widget was destroyed while loading
+
+    def _apply_info(self, uid: str, pages: int, size: str) -> None:
+        for i in range(self.count()):
+            item = self.item(i)
+            if item.data(UID_ROLE) == uid:
+                item.setData(PAGES_ROLE, pages)
+                item.setData(SIZE_ROLE, size)
+                return
+
+    def _show_context_menu(self, pos) -> None:
+        item = self.itemAt(pos)
+        if item is None:
+            return
+        if not item.isSelected():
+            self.clearSelection()
+            item.setSelected(True)
+        menu = QMenu(self)
+        menu.addAction("삭제", self.remove_selected)
+        menu.exec(self.viewport().mapToGlobal(pos))
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.remove_selected()
+        else:
+            super().keyPressEvent(event)
+
+    # Let file drops from the OS fall through to the main window
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.ignore()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.ignore()
+        else:
+            super().dragMoveEvent(event)
