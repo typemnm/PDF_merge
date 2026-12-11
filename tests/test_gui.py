@@ -343,3 +343,15 @@ def test_guide_button_opens_guide(window, monkeypatch):
     monkeypatch.setattr(guide.GuideDialog, "exec", lambda self: opened.append(self))
     window.btn_guide.click()
     assert len(opened) == 1
+
+
+# ── App icon ────────────────────────────────────────────────────────
+
+def test_app_icon_is_bundled_and_loadable(qapp):
+    from PySide6.QtGui import QPixmap
+    import main
+
+    path = main.resource_path("assets/icon.png")
+    pixmap = QPixmap(path)
+    assert not pixmap.isNull()
+    assert pixmap.width() == pixmap.height() == 256

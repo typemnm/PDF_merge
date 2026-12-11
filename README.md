@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="PDF Merge 아이콘" width="96">
+</p>
+
 <h1 align="center">PDF Merge</h1>
 
 <p align="center">
@@ -139,6 +143,7 @@ PDF_merge/
 │   ├── guide.py         #   사용 가이드
 │   └── theme.py         #   색상·글꼴·스타일
 ├── utils/constants.py   # 버전, 지원 확장자, 용지 크기
+├── assets/              # 앱 아이콘 (svg 원본, png, ico)
 ├── tests/               # pytest 테스트
 ├── build.bat            # Windows 빌드 스크립트
 └── build.spec           # PyInstaller 설정

@@ -34,7 +34,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=pypdf_binaries + pypdfium2_binaries + pillow_binaries + raw_binaries,
-    datas=pypdf_datas + pypdfium2_datas + pillow_datas + raw_datas,
+    datas=pypdf_datas + pypdfium2_datas + pillow_datas + raw_datas + [('assets/icon.png', 'assets')],
     hiddenimports=(
         pypdf_hiddenimports
         + pypdfium2_hiddenimports
@@ -74,6 +74,7 @@ exe = EXE(
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,
+    icon='assets/icon.ico',
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
