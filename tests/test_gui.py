@@ -4,11 +4,12 @@ import json
 
 import pytest
 from pypdf import PdfReader
-from PySide6.QtCore import QMimeData, Qt, QUrl
+from PySide6.QtCore import QMimeData, QSettings, Qt, QUrl
 from PySide6.QtWidgets import QMessageBox
 
 from gui.app import MainApp
 from gui.composer import Composer
+from gui import guide
 from gui.file_list import FileListWidget, PAGES_ROLE
 from gui.preview import render_page
 
@@ -248,3 +249,32 @@ def test_load_preset_restores_files_and_syntax(window, fixtures, tmp_path, monke
     assert _names(window.file_list_widget) == ["test2.pdf"]
     assert window.composer.get_syntax() == "test2.pdf:1"
     assert len(warned) == 1 and "missing.pdf" in warned[0]
+
+
+# ── Usage guide ─────────────────────────────────────────────────────
+
+def test_guide_is_first_run_until_marked_seen(tmp_path):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    assert guide.is_first_run(settings) is True
+    guide.mark_seen(settings)
+    assert guide.is_first_run(settings) is False
+    reopened = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    assert guide.is_first_run(reopened) is False
+
+
+def test_guide_dialog_lists_every_step_and_closes(qapp):
+    dialog = guide.GuideDialog()
+    text = " ".join(label.text() for label in dialog.findChildren(guide.QLabel))
+    for title, _, example in guide._STEPS:
+        assert title in text
+        if example:
+            assert example in text
+    dialog.btn_close.click()
+    assert dialog.result() == guide.QDialog.DialogCode.Accepted
+
+
+def test_guide_button_opens_guide(window, monkeypatch):
+    opened = []
+    monkeypatch.setattr(guide.GuideDialog, "exec", lambda self: opened.append(self))
+    window.btn_guide.click()
+    assert len(opened) == 1

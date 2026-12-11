@@ -9,7 +9,7 @@ This module contains all application-level constants including:
 
 # Application metadata
 APP_NAME = "PDF Merge"
-APP_VERSION = "1.0.0"
+APP_VERSION = "2.0.0"
 
 # UI configuration
 WINDOW_SIZE = (1200, 800)

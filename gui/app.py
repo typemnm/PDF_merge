@@ -18,6 +18,7 @@ from utils.constants import (
 )
 from gui.composer import Composer
 from gui.file_list import FileListWidget
+from gui.guide import GuideDialog
 from gui.preview import PreviewPanel
 from core.pdf_handler import PDFHandler, PDFError
 from core.parser import parse_page_range, ParseError
@@ -86,6 +87,9 @@ class MainApp(QMainWindow):
         title_row = QHBoxLayout()
         title_row.addWidget(title)
         title_row.addWidget(_label(f"v{APP_VERSION}", "small"), 1, Qt.AlignmentFlag.AlignBottom)
+        self.btn_guide = _ghost_button("?", "사용 가이드")
+        self.btn_guide.setFixedWidth(30)
+        title_row.addWidget(self.btn_guide)
 
         self.btn_add_file = QPushButton("+  파일 추가")
         self.btn_add_file.setToolTip("PDF 또는 이미지 추가 (Ctrl+O)")
@@ -172,6 +176,7 @@ class MainApp(QMainWindow):
         QShortcut(QKeySequence("Ctrl+S"), self, self._on_merge)
 
         self.btn_add_file.clicked.connect(self._on_add_file)
+        self.btn_guide.clicked.connect(self.show_guide)
         self.btn_up.clicked.connect(self.file_list_widget.move_up)
         self.btn_down.clicked.connect(self.file_list_widget.move_down)
         self.btn_remove.clicked.connect(self.file_list_widget.remove_selected)
@@ -489,6 +494,9 @@ class MainApp(QMainWindow):
             )
 
     # ── Helpers ─────────────────────────────────────────────────────
+
+    def show_guide(self) -> None:
+        GuideDialog(self).exec()
 
     def _set_merging(self, merging: bool) -> None:
         self._merging = merging

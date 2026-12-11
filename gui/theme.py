@@ -62,6 +62,16 @@ QLabel#previewTitle {{ font-size: 14px; font-weight: 600; }}
 QLabel[role="muted"] {{ color: {MUTED}; }}
 QLabel[role="small"] {{ color: {MUTED}; font-size: 12px; }}
 QLabel[role="section"] {{ color: {MUTED}; font-size: 11px; font-weight: 600; }}
+QLabel#guideTitle {{ font-family: "{serif}"; font-size: 22px; }}
+QLabel[role="stepTitle"] {{ font-size: 14px; font-weight: 600; }}
+QLabel[role="stepNumber"] {{
+    background: {ACCENT}; color: {ON_ACCENT}; border-radius: 12px;
+    font-size: 12px; font-weight: 700;
+}}
+QLabel[role="code"] {{
+    font-family: "{mono}"; background: {SIDEBAR}; border: 1px solid {BORDER};
+    border-radius: 6px; padding: 5px 10px;
+}}
 QLabel#prompt {{
     color: {ACCENT}; font-family: "{mono}"; font-size: 20px; font-weight: 700;
 }}
