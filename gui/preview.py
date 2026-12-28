@@ -11,7 +11,7 @@ from pathlib import Path
 import pypdfium2 as pdfium
 from PIL import Image
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
@@ -22,6 +22,8 @@ from gui import theme
 _RENDER_LONG_SIDE = 1600   # px; rendered once, scaled down to fit the panel
 _CACHE_LIMIT = 24
 _EMPTY_TEXT = "파일을 추가하거나 여기로 끌어다 놓으세요"
+# What Qt item views put on the clipboard when their rows are dragged
+_LIST_ITEMS_MIME = "application/x-qabstractitemmodeldatalist"
 
 
 def _to_qimage(pil_image: Image.Image) -> QImage:
@@ -62,6 +64,7 @@ class _PageCanvas(QWidget):
         super().__init__(parent)
         self._image: QImage | None = None
         self._message = _EMPTY_TEXT
+        self._overlay: tuple[str, str] | None = None
         self.setMinimumSize(200, 200)
 
     def set_image(self, image: QImage) -> None:
@@ -75,11 +78,48 @@ class _PageCanvas(QWidget):
     def has_image(self) -> bool:
         return self._image is not None
 
+    def set_overlay(self, overlay: tuple[str, str] | None) -> None:
+        """Dim the canvas and show (title, subtitle) on top; None removes it."""
+        if overlay != self._overlay:
+            self._overlay = overlay
+            self.update()
+
+    def overlay(self) -> tuple[str, str] | None:
+        return self._overlay
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        self._paint_content(painter)
+        if self._overlay:
+            self._paint_overlay(painter, *self._overlay)
 
+    def _paint_overlay(self, painter: QPainter, title: str, subtitle: str) -> None:
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(20, 20, 19, 190))
+        painter.drawRoundedRect(QRectF(self.rect()), 12, 12)
+
+        center_y = self.height() / 2
+        title_font = QFont(self.font())
+        title_font.setPixelSize(18)
+        title_font.setBold(True)
+        painter.setFont(title_font)
+        painter.setPen(QColor(theme.ON_ACCENT))
+        painter.drawText(
+            QRectF(0, center_y - 34, self.width(), 30),
+            Qt.AlignmentFlag.AlignCenter, title,
+        )
+        subtitle_font = QFont(self.font())
+        subtitle_font.setPixelSize(13)
+        painter.setFont(subtitle_font)
+        painter.setPen(QColor(255, 255, 255, 200))
+        painter.drawText(
+            QRectF(0, center_y + 2, self.width(), 24),
+            Qt.AlignmentFlag.AlignCenter, subtitle,
+        )
+
+    def _paint_content(self, painter: QPainter) -> None:
         if self._image is None:
             painter.setPen(QColor(theme.MUTED))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self._message)
@@ -107,6 +147,7 @@ class _PageCanvas(QWidget):
 class PreviewPanel(QWidget):
     """File name, page navigation, and the rendered page."""
 
+    list_items_dropped = Signal()   # rows dragged from the file list were dropped here
     _rendered = Signal(int, str, int, object, int)   # token, path, page, image, count
     _failed = Signal(int, str)
 
@@ -119,6 +160,7 @@ class PreviewPanel(QWidget):
         self._token = 0
 
         self._build_ui()
+        self.setAcceptDrops(True)
         self._rendered.connect(self._on_rendered)
         self._failed.connect(self._on_failed)
         self._update_nav()
@@ -197,13 +239,50 @@ class PreviewPanel(QWidget):
     def has_image(self) -> bool:
         return self.canvas.has_image()
 
+    def set_drop_overlay(self, overlay: tuple[str, str] | None) -> None:
+        """Dim the preview and show (title, subtitle) while something is dragged."""
+        self.canvas.set_overlay(overlay)
+
+    def drop_overlay(self) -> tuple[str, str] | None:
+        return self.canvas.overlay()
+
     def set_drop_target(self, active: bool) -> None:
-        """Highlight the panel while files are being dragged over the window."""
+        """Outline the panel while a drag is hovering where it can be dropped."""
         if bool(self._well.property("dropTarget")) == active:
             return
         self._well.setProperty("dropTarget", active)
         self._well.style().unpolish(self._well)
         self._well.style().polish(self._well)
+
+    # ── Rows dragged from the file list ─────────────────────────────
+    # Anything else (files from the OS) is ignored so it reaches the main window.
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasFormat(_LIST_ITEMS_MIME):
+            event.setDropAction(Qt.DropAction.CopyAction)  # never move rows out of the list
+            event.accept()
+            self.set_drop_target(True)
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasFormat(_LIST_ITEMS_MIME):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            event.ignore()
+
+    def dragLeaveEvent(self, event):
+        self.set_drop_target(False)
+
+    def dropEvent(self, event):
+        self.set_drop_target(False)
+        if event.mimeData().hasFormat(_LIST_ITEMS_MIME):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+            self.list_items_dropped.emit()
+        else:
+            event.ignore()
 
     # ── Internals ───────────────────────────────────────────────────
 

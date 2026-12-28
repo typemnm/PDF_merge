@@ -296,6 +296,113 @@ def test_drop_is_ignored_while_merging(window, fixtures, qapp):
     assert not enter.isAccepted()
 
 
+def _list_rows_mime(window):
+    """The mime data Qt creates when the selected list rows are dragged."""
+    widget = window.file_list_widget
+    return widget.model().mimeData(widget.selectedIndexes())
+
+
+def _drop_rows_on_preview(window, qapp, mime):
+    """A drop is only delivered to the widget that accepted the preceding drag-enter."""
+    qapp.sendEvent(window.preview_panel.canvas, QDragEnterEvent(*_drag_args(mime)))
+    qapp.sendEvent(window.preview_panel, QDropEvent(QPointF(5, 5), *_drag_args(mime)[1:]))
+
+
+def test_dragging_list_row_onto_preview_appends_its_range(window, qapp):
+    widget = window.file_list_widget
+    widget.clearSelection()
+    widget.item(1).setSelected(True)        # test1.pdf, 1 page
+    mime = _list_rows_mime(window)
+
+    enter = QDragEnterEvent(*_drag_args(mime))
+    enter.ignore()
+    qapp.sendEvent(window.preview_panel.canvas, enter)
+    assert enter.isAccepted()
+    assert enter.dropAction() == Qt.DropAction.CopyAction
+    assert window.preview_panel._well.property("dropTarget") is True
+
+    qapp.sendEvent(window.preview_panel, QDropEvent(QPointF(5, 5), *_drag_args(mime)[1:]))
+
+    assert window.composer.get_syntax() == "sample.pdf:1-3 + test1.pdf:1"
+    assert _names(widget) == ["sample.pdf", "test1.pdf"]     # nothing moved or removed
+    assert window.preview_panel._well.property("dropTarget") is False
+
+
+def test_dragging_several_list_rows_appends_them_in_list_order(window, qapp):
+    window.file_list_widget.item(1).setSelected(True)
+    window.file_list_widget.item(0).setSelected(True)
+    window.composer.set_syntax("")
+    mime = _list_rows_mime(window)
+    _drop_rows_on_preview(window, qapp, mime)
+    assert window.composer.get_syntax() == "sample.pdf:1-3 + test1.pdf:1"
+
+
+def test_drop_does_not_duplicate_range_autofilled_by_the_drag_press(window, qapp):
+    # Pressing the row to start the drag selected it and auto-filled the empty input
+    window._autofilled_syntax = "sample.pdf:1-3"
+    mime = _list_rows_mime(window)
+    drop = lambda: _drop_rows_on_preview(window, qapp, mime)
+
+    drop()
+    assert window.composer.get_syntax() == "sample.pdf:1-3"
+    drop()  # a deliberate second drag does add it again
+    assert window.composer.get_syntax() == "sample.pdf:1-3 + sample.pdf:1-3"
+
+
+def test_typing_forgets_the_autofill(window):
+    window._autofilled_syntax = "sample.pdf:1-3"
+    window.composer.entry.textEdited.emit("sample.pdf:1-3")
+    assert window._autofilled_syntax is None
+
+
+def test_dragging_from_list_dims_preview_until_released(window, monkeypatch):
+    from PySide6.QtWidgets import QListWidget
+    during = []
+    monkeypatch.setattr(QListWidget, "startDrag",
+                        lambda self, actions: during.append(window.preview_panel.drop_overlay()))
+
+    assert window.preview_panel.drop_overlay() is None
+    window.file_list_widget.startDrag(Qt.DropAction.MoveAction)
+
+    assert during[0] is not None and "범위" in during[0][0]
+    assert window.preview_panel.drop_overlay() is None
+    assert not window.preview_panel._well.property("dropTarget")
+
+
+def test_os_file_drag_dims_preview_with_file_message(window, fixtures, qapp):
+    mime = _file_mime(fixtures / "test2.pdf")
+    qapp.sendEvent(window, QDragEnterEvent(*_drag_args(mime)))
+    assert "파일" in window.preview_panel.drop_overlay()[0]
+    qapp.sendEvent(window, QDragLeaveEvent())
+    assert window.preview_panel.drop_overlay() is None
+
+
+def test_list_row_drop_is_ignored_while_merging(window, qapp):
+    window._merging = True
+    mime = _list_rows_mime(window)
+    _drop_rows_on_preview(window, qapp, mime)
+    window._merging = False
+    assert window.composer.get_syntax() == "sample.pdf:1-3"
+
+
+def test_os_file_dropped_on_preview_is_added_as_file_not_range(window, fixtures, qapp):
+    mime = _file_mime(fixtures / "test2.pdf")
+    enter = QDragEnterEvent(*_drag_args(mime))
+    enter.ignore()
+    qapp.sendEvent(window.preview_panel.canvas, enter)
+    assert enter.isAccepted()
+    qapp.sendEvent(window, QDropEvent(QPointF(5, 5), *_drag_args(mime)[1:]))
+    assert _names(window.file_list_widget) == ["sample.pdf", "test1.pdf", "test2.pdf"]
+    assert window.composer.get_syntax() == "sample.pdf:1-3"
+
+
+def test_get_selected_files(file_list):
+    assert file_list.get_selected_files() == []
+    file_list.item(2).setSelected(True)
+    file_list.item(0).setSelected(True)
+    assert file_list.get_selected_files() == [("sample.pdf", 3), ("test2.pdf", 1)]
+
+
 def test_load_preset_restores_files_and_syntax(window, fixtures, tmp_path, monkeypatch):
     warned = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))

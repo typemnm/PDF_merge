@@ -8,7 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+    QApplication, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
     QMainWindow, QMessageBox, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -25,6 +25,8 @@ from core.parser import parse_page_range, ParseError
 from core.preset import Preset
 
 _SIDEBAR_WIDTH = 320
+_DROP_FILES_OVERLAY = ("여기에 놓으면 파일이 추가됩니다", "PDF와 이미지 파일을 놓을 수 있습니다")
+_DROP_RANGE_OVERLAY = ("여기에 놓으면 범위에 추가됩니다", "끌어온 파일의 전체 페이지가 범위 입력에 들어갑니다")
 _HINT = "파일명:페이지 형식으로 입력하고 + 로 이어 붙입니다. 파일명은 목록의 이름과 같아야 합니다."
 
 
@@ -63,6 +65,7 @@ class MainApp(QMainWindow):
         self.setAcceptDrops(True)
 
         self._merging = False
+        self._autofilled_syntax: str | None = None
 
         root = QWidget()
         layout = QHBoxLayout(root)
@@ -187,6 +190,11 @@ class MainApp(QMainWindow):
 
         self.file_list_widget.itemSelectionChanged.connect(self._on_file_selected)
         self.file_list_widget.files_changed.connect(self._update_button_states)
+        self.preview_panel.list_items_dropped.connect(self._on_add_selected_to_syntax)
+        self.file_list_widget.drag_started.connect(self._on_list_drag_started)
+        self.file_list_widget.drag_finished.connect(self._on_list_drag_finished)
+        self.composer.entry.textEdited.connect(self._forget_autofill)
+        self.file_list_widget.click_finished.connect(self._forget_autofill)
         self.composer.merge_requested.connect(self._on_merge)
         self._merge_done.connect(self._on_merge_success)
         self._merge_failed.connect(self._on_merge_error)
@@ -209,7 +217,11 @@ class MainApp(QMainWindow):
                     page_hint = f"1-{count}" if count > 1 else "1"
                 except PDFError:
                     pass
-            self.composer.set_syntax(f"{Path(path).name}:{page_hint}")
+            syntax = f"{Path(path).name}:{page_hint}"
+            self.composer.set_syntax(syntax)
+            # Remember an auto-fill caused by a mouse press that may turn into a drag
+            pressing = bool(QApplication.mouseButtons() & Qt.MouseButton.LeftButton)
+            self._autofilled_syntax = syntax if pressing else None
 
     def _on_add_file(self) -> None:
         if self._merging:
@@ -274,11 +286,43 @@ class MainApp(QMainWindow):
         if not files:
             self.status_label.setText("먼저 파일 왼쪽의 체크박스를 선택하세요")
             return
-        parts = [f"{name}:{f'1-{n}' if n > 1 else '1'}" for name, n in files]
-        addition = " + ".join(parts)
+        self._append_full_ranges(files)
+        self.status_label.setText("준비")
+
+    def _on_add_selected_to_syntax(self) -> None:
+        """Rows dragged from the list onto the preview: add them to the range."""
+        files = self.file_list_widget.get_selected_files()
+        if not files or self._merging:
+            return
+        # Pressing a row to drag it selects it, which may have just auto-filled
+        # this very range into an empty input. Don't add it a second time.
+        current = self.composer.get_syntax().strip()
+        already_there = current and current == self._autofilled_syntax == self._full_ranges(files)
+        self._autofilled_syntax = None
+        if not already_there:
+            self._append_full_ranges(files)
+        self.status_label.setText("범위에 추가했습니다")
+
+    def _on_list_drag_started(self) -> None:
+        if not self._merging:
+            self.preview_panel.set_drop_overlay(_DROP_RANGE_OVERLAY)
+
+    def _on_list_drag_finished(self) -> None:
+        self.preview_panel.set_drop_overlay(None)
+        self.preview_panel.set_drop_target(False)
+
+    def _forget_autofill(self, _text: str = "") -> None:
+        self._autofilled_syntax = None
+
+    @staticmethod
+    def _full_ranges(files) -> str:
+        return " + ".join(f"{name}:{f'1-{n}' if n > 1 else '1'}" for name, n in files)
+
+    def _append_full_ranges(self, files) -> None:
+        """Append each (filename, page_count) to the syntax as its full page range."""
+        addition = self._full_ranges(files)
         current = self.composer.get_syntax().strip()
         self.composer.set_syntax(f"{current} + {addition}" if current else addition)
-        self.status_label.setText("준비")
 
     # ── Drag and drop from the OS ───────────────────────────────────
 
@@ -501,8 +545,9 @@ class MainApp(QMainWindow):
     # ── Helpers ─────────────────────────────────────────────────────
 
     def _set_drop_hint(self, active: bool) -> None:
+        """Feedback while files from the OS are dragged over the window."""
         self.preview_panel.set_drop_target(active)
-        self.status_label.setText("놓으면 파일이 추가됩니다" if active else "준비")
+        self.preview_panel.set_drop_overlay(_DROP_FILES_OVERLAY if active else None)
 
     def show_guide(self) -> None:
         GuideDialog(self).exec()

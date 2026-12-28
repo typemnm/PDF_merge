@@ -128,6 +128,9 @@ class FileListWidget(QListWidget):
     """
 
     files_changed = Signal()
+    drag_started = Signal()    # the user began dragging rows out of the list
+    drag_finished = Signal()   # ...and released them (dropped or cancelled)
+    click_finished = Signal()  # mouse released on the list without a drag
     _info_ready = Signal(str, int, str)
 
     def __init__(self, parent=None):
@@ -180,12 +183,18 @@ class FileListWidget(QListWidget):
 
     def get_checked_files(self) -> list[tuple[str, int]]:
         """Return (filename, page_count) for each checked row in display order."""
-        result = []
-        for i in range(self.count()):
-            item = self.item(i)
-            if item.checkState() == Qt.CheckState.Checked:
-                result.append((Path(item.data(PATH_ROLE)).name, item.data(PAGES_ROLE) or 1))
-        return result
+        return self._files_where(lambda item: item.checkState() == Qt.CheckState.Checked)
+
+    def get_selected_files(self) -> list[tuple[str, int]]:
+        """Return (filename, page_count) for each selected row in display order."""
+        return self._files_where(lambda item: item.isSelected())
+
+    def _files_where(self, predicate) -> list[tuple[str, int]]:
+        items = (self.item(i) for i in range(self.count()))
+        return [
+            (Path(item.data(PATH_ROLE)).name, item.data(PAGES_ROLE) or 1)
+            for item in items if predicate(item)
+        ]
 
     def move_up(self) -> None:
         self._move_selected(-1)
@@ -243,6 +252,17 @@ class FileListWidget(QListWidget):
         menu = QMenu(self)
         menu.addAction("삭제", self.remove_selected)
         menu.exec(self.viewport().mapToGlobal(pos))
+
+    def startDrag(self, supported_actions):
+        self.drag_started.emit()
+        try:
+            super().startDrag(supported_actions)  # blocks until the drag ends
+        finally:
+            self.drag_finished.emit()
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self.click_finished.emit()
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):

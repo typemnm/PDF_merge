@@ -112,7 +112,7 @@ QFrame#previewWell {{
     background: {SIDEBAR}; border: 1px solid {BORDER}; border-radius: 14px;
 }}
 QFrame#previewWell[dropTarget="true"] {{
-    background: {ACCENT_SOFT}; border: 2px dashed {ACCENT};
+    border: 2px dashed {ACCENT};
 }}
 QFrame#composer {{
     background: {CARD}; border: 1px solid {BORDER_STRONG}; border-radius: 16px;
